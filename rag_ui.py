@@ -46,7 +46,7 @@ def render_match(saved):
     match = result["matching"]
     st.metric("Evidence coverage", f"{match['score']}%" if match["score"] is not None else "Not assessable")
     st.caption(match["rubric"])
-    st.info("Requirement coverage does not guarantee readiness or acceptance. A missing critical requirement may outweigh the overall score. Proposed tools, pricing and delivery estimates come in later stages.")
+    st.info("Requirement coverage does not guarantee readiness or acceptance. A missing critical requirement may outweigh the overall score. Review gaps before estimating delivery or quoting.")
     sources = {c["chunk_id"]:c for item in result["retrieval"] for c in item["candidates"]}
     requirements = capability_requirements(result["analysis"])
     for item in match["requirements"]:

@@ -1,0 +1,118 @@
+import json
+import streamlit as st
+from pydantic import ValidationError
+
+from assistant_core.estimation import EstimatePlan, EstimateInputs, build_estimation_graph, calculate, validate_plan
+from assistant_core.profile import load_profile
+from assistant_core.providers import ProviderError
+from assistant_core.runs import save_estimation
+from cv_page import model_settings
+
+
+def lines(value):
+    return [line.strip() for line in value.splitlines() if line.strip()]
+
+
+def render_estimation(saved):
+    if "matching" not in saved["result"]:
+        return
+    st.divider()
+    st.subheader("Plan the work, then price the project")
+    st.caption("Estimates use this job's analysis and matching gaps. Model hours are preliminary judgments; review scope and assumptions before quoting.")
+    try:
+        profile,current = load_profile(saved["workspace"])
+    except (ValueError,OSError) as exc:
+        st.error(str(exc)); return
+    if current != saved["profile_revision"]:
+        st.warning("Update your analysis and matching before estimating against a changed profile.")
+        return
+    result = saved["result"]
+    if result["matching"].get("fit_tier") == "weak":
+        st.warning("Experience coverage is low. An estimate does not resolve the missing skills; review feasibility before making a commitment.")
+    run_id = saved["run_id"]
+    with st.form(f"estimate_inputs_{run_id}"):
+        weekly = st.number_input("Weekly hours available for this project",0,168,value=profile.availability_hours_per_week)
+        contingency = st.number_input("Explicit contingency (%)",0.0,100.0,value=20.0,step=5.0,
+                                      help="A visible planning allowance, not a measured risk probability. Change it for this project.")
+        pricing = st.checkbox("Calculate an indicative price using a rate for this project")
+        rate = st.number_input("Project-specific rate (USD/hour)",0.0,10000.0,value=0.0,step=1.0)
+        st.caption("Pricing is optional. No hourly rate is stored in your profile. Without availability, calendar duration stays unspecified.")
+        create = st.form_submit_button("Generate time & cost estimate",type="primary")
+    if create:
+        if pricing and rate<=0:
+            st.error("Enter a positive project-specific rate, or leave pricing unchecked.")
+        else:
+            try:
+                inputs = EstimateInputs(weekly_hours=weekly,contingency_percent=contingency,
+                                         project_hourly_rate_usd=rate if pricing else None)
+                with st.spinner("Breaking down the scope and calculating ranges…"):
+                    state = build_estimation_graph(model_settings()).invoke({"analysis":result["analysis"],
+                        "matching":result["matching"],"estimate_inputs":inputs.model_dump()})
+                estimation = state["estimation"]
+                revision = save_estimation(saved["workspace"],run_id,estimation,saved.get("estimate_revision",0))
+                result["estimation"] = estimation
+                saved["estimate_revision"] = revision
+                st.success("Estimate saved to this workflow.")
+            except (ValueError,OSError,ProviderError) as exc:
+                st.error(str(exc))
+    estimate = result.get("estimation")
+    if not estimate:
+        return
+    calc = estimate["calculation"]
+    cols = st.columns(3)
+    cols[0].metric("Effort including contingency",f"{calc['total_hours']['min']:g}–{calc['total_hours']['max']:g} h")
+    weeks = calc["calendar_weeks"]
+    cols[1].metric("Planning duration",f"{weeks['min']:g}–{weeks['max']:g} weeks" if weeks else "Availability needed")
+    price = calc["cost_usd"]
+    cols[2].metric("Indicative project price",f"${price['min']:,.2f}–${price['max']:,.2f}" if price else "Not priced")
+    st.caption(f"Saved estimate revision {saved['estimate_revision']} · Based on job analysis and matching from this run.")
+    st.caption(calc["method"])
+    st.write("Client budget:",result["analysis"]["budget"] or "Not stated"," · Client deadline:",result["analysis"]["deadline"] or "Not stated")
+    st.caption("Client constraints are shown for comparison; the estimate is not automatically forced to fit them.")
+    with st.expander("Review and edit the saved estimate",expanded=True):
+        plan = EstimatePlan.model_validate(estimate["plan"])
+        with st.form(f"estimate_edit_{run_id}_{saved['estimate_revision']}"):
+            tasks = []
+            for index,task in enumerate(plan.tasks):
+                st.markdown(f"**Task {index+1}**")
+                title = st.text_input("Task title",task.title,key=f"{run_id}_{index}_title_{saved['estimate_revision']}",max_chars=160)
+                description = st.text_area("Task scope",task.description,key=f"{run_id}_{index}_scope_{saved['estimate_revision']}",max_chars=2000)
+                low,high = st.columns(2)
+                minimum = low.number_input("Base hours — minimum",0.25,10000.0,value=float(task.hours_min),step=0.25,key=f"{run_id}_{index}_min_{saved['estimate_revision']}")
+                maximum = high.number_input("Base hours — maximum",0.25,10000.0,value=float(task.hours_max),step=0.25,key=f"{run_id}_{index}_max_{saved['estimate_revision']}")
+                assumptions = st.text_area("Task assumptions (one per line)","\n".join(task.assumptions),key=f"{run_id}_{index}_assumptions_{saved['estimate_revision']}")
+                st.caption("Capability requirement indices: "+", ".join(map(str,task.requirement_indices)))
+                tasks.append({**task.model_dump(),"title":title,"description":description,"hours_min":minimum,"hours_max":maximum,"assumptions":lines(assumptions)})
+            assumptions = st.text_area("Overall assumptions (one per line)","\n".join(plan.assumptions))
+            risks = st.text_area("Risks (one per line)","\n".join(plan.risks))
+            questions = st.text_area("Questions to resolve (one per line)","\n".join(plan.questions))
+            exclusions = st.text_area("Excluded scope (one per line)","\n".join(plan.exclusions))
+            tools = st.text_area("Suggested tools — proposals, not proven skills (one per line)","\n".join(plan.suggested_tools))
+            previous_inputs = EstimateInputs.model_validate(estimate["inputs"])
+            edit_weekly = st.number_input("Revised weekly availability",0,168,value=previous_inputs.weekly_hours)
+            edit_contingency = st.number_input("Revised contingency (%)",0.0,100.0,value=float(previous_inputs.contingency_percent))
+            edit_price = st.checkbox("Include project-specific rate in this revision",value=previous_inputs.project_hourly_rate_usd is not None)
+            edit_rate = st.number_input("Revised rate (USD/hour)",0.0,10000.0,value=float(previous_inputs.project_hourly_rate_usd or 0))
+            update = st.form_submit_button("Recalculate and save revision",type="primary")
+        if update:
+            if edit_price and edit_rate<=0:
+                st.error("Enter a positive rate or disable pricing for this revision.")
+                return
+            try:
+                changed = EstimatePlan(tasks=tasks,assumptions=lines(assumptions),risks=lines(risks),
+                                       questions=lines(questions),exclusions=lines(exclusions),suggested_tools=lines(tools))
+                validate_plan(changed,result["analysis"])
+                changed_inputs = EstimateInputs(weekly_hours=edit_weekly,contingency_percent=edit_contingency,
+                                                 project_hourly_rate_usd=edit_rate if edit_price else None)
+                updated = {"plan":changed.model_dump(),"inputs":changed_inputs.model_dump(),
+                           "calculation":calculate(changed,changed_inputs),"origin":"user_edited"}
+                new_revision = save_estimation(saved["workspace"],run_id,updated,saved["estimate_revision"])
+                result["estimation"] = updated
+                saved["estimate_revision"] = new_revision
+                st.rerun()
+            except ValidationError:
+                st.error("Check task titles, positive hours, min ≤ max, and at least one overall assumption.")
+            except (ValueError,OSError) as exc:
+                st.error(str(exc))
+    st.download_button("Download estimate JSON",json.dumps({"run_id":run_id,"revision":saved["estimate_revision"],**estimate},indent=2),
+                       file_name="project-estimate.json",mime="application/json")

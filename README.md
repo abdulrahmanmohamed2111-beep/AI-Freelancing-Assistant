@@ -5,6 +5,12 @@ English UI and proposals; multiple freelance domains with a technical focus.
 
 ## Current milestone
 
+Time/cost estimation now continues from the saved analysis and matching run.
+See `ESTIMATION_AR.md`. Model task-hour ranges are editable; deterministic tools
+calculate explicit contingency, duration from project availability and optional
+USD pricing from a project-specific rate. Versioned estimates persist in
+PostgreSQL and reject stale source revisions. No hourly rate is stored in profiles.
+
 Evidence retrieval and matching now extend the connected LangGraph workflow.
 See `RAG_AR.md` for indexing, privacy, scoring, versioning and evaluation limits.
 Apply migrations (setup_database.py) after updating. Reviewed CV text/projects
@@ -110,13 +116,14 @@ authentication and data retention controls are implemented.
 ## Remaining milestones
 
 1. Durable original-CV file management, broader retrieval evaluations and ranking improvements.
-2. Calibration of matching scores/critical gaps and estimation calculation tools.
+2. Calibration of matching scores, critical gaps and real-world effort estimates.
 3. Proposal and reviewer agents, bounded revision and human approval.
 4. Durable graph checkpoints, application tracking and PostgreSQL/pgvector.
 5. Labeled evaluations, deployment hardening and final demonstration.
 
-RAG retrieval and cited matching now run after analysis. Estimation, technical and
-financial proposals, reviewer loops and durable LangGraph checkpoints remain pending.
+RAG retrieval and cited matching run after analysis, followed by optional estimation.
+Technical and financial proposal generation, reviewer loops and durable LangGraph
+checkpoints remain pending.
 
 ## References
 

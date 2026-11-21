@@ -11,6 +11,7 @@ from assistant_core.workflow import build_graph
 from ui import evidence_card, styles
 from profile_page import render_profile
 from rag_ui import render_match
+from estimate_ui import render_estimation
 from assistant_core.profile import load_profile
 from assistant_core.rag import retrieve
 from assistant_core.matching import match_requirements
@@ -156,6 +157,7 @@ if saved and saved["job"] == job and saved["mode"] == mode and same_match_select
     st.download_button("Download analysis JSON", json.dumps(analysis, indent=2),
                        file_name="job-analysis.json", mime="application/json")
     render_match(saved)
+    render_estimation(saved)
 else:
     st.markdown('<div class="empty"><div class="empty-icon">◎</div><strong>Your opportunity brief will appear here</strong>'
                 '<p>Analyze the description to explore requirements, evidence, and open questions.</p></div>', unsafe_allow_html=True)
