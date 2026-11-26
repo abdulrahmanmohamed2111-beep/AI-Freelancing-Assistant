@@ -9,6 +9,7 @@ from pypdf import PdfReader
 
 from assistant_core.profile import Profile, Project
 from assistant_core.providers import generate, ModelOutputError
+from assistant_core.evidence import source_span
 
 
 class CVProject(BaseModel):
@@ -92,21 +93,6 @@ def redact_contacts(text):
     text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[email removed]", text)
     text = re.sub(r"(?<!\w)(?:\+?\d[\d ()-]{7,}\d)(?!\w)", "[phone/number removed]", text)
     return text
-
-
-def source_span(quote: str, text: str) -> str:
-    """Match only whitespace variations; return the actual original source span."""
-    if not quote.strip():
-        raise ValueError("Empty source quote")
-    if quote in text:
-        return quote
-    # PDFs often insert newlines or nonbreaking spaces between words. Do not
-    # allow paraphrases, translated quotes, or fuzzy semantic matches.
-    pattern = r"\s+".join(re.escape(word) for word in quote.split())
-    match = re.search(pattern, text)
-    if match is None:
-        raise ValueError("Untraceable source quote")
-    return match.group(0)
 
 
 def extract_cv(settings, text):

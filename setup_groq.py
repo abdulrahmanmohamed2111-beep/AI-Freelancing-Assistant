@@ -28,7 +28,7 @@ def main():
         for name, value in values.items():
             file.write(f"{name} = {json.dumps(value)}\n")
     print("Settings saved. Connection has NOT yet been tested.")
-    print("Restart Streamlit, select Connected model, and analyze a synthetic job first.")
+    print("Restart Streamlit and analyze a synthetic job first. Model routing is handled automatically by the service.")
 
 
 if __name__ == "__main__":

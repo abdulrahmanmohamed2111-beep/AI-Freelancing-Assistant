@@ -5,7 +5,7 @@ import sqlite3
 import streamlit as st
 from pydantic import ValidationError
 
-from assistant_core.profile import Profile, Project, demo_profile, load_profile, parse_skills, save_profile
+from assistant_core.profile import Profile, Project, load_profile, parse_skills, save_profile
 from cv_page import render_cv
 from rag_ui import render_index
 
@@ -14,21 +14,13 @@ def render_profile():
     st.markdown('<div class="eyebrow">Workspace / My profile</div>', unsafe_allow_html=True)
     st.title("Put your experience in focus.")
     st.write("Build a clear record of your skills and the work that supports them.")
-    selection = st.radio("Profile workspace", ["My real profile", "Synthetic demo"], horizontal=True)
-    workspace = "demo" if selection == "Synthetic demo" else "personal"
-    from assistant_core.database import database_url
-    storage = "PostgreSQL" if database_url() else "local SQLite (development)"
-    st.caption(f"Storage: {storage}. Manual edits stay on the app host; CV extraction uses your configured AI provider.")
+    workspace = "personal"
+    st.caption("Your profile and reviewed projects support your job assessments.")
     try:
         profile, revision = load_profile(workspace)
     except (ValueError, sqlite3.Error, OSError):
         st.error("Your saved profile could not be read. Check the local data folder; existing data has not been replaced.")
         return
-    if workspace == "demo":
-        st.warning("Synthetic workspace: this experience is invented and must not be presented as your real work.")
-        if revision == 0 and st.button("Load synthetic profile"):
-            save_profile("demo", demo_profile(), 0)
-            st.rerun()
     if st.session_state.pop("profile_saved_notice", False):
         st.success("Changes saved.")
     one, two, three = st.columns(3)
@@ -77,7 +69,7 @@ def render_profile():
                                    help="Leave blank if no outcome was measured. Do not invent metrics.")
             limitations = st.text_area("Limitations / work not included", project.limitations if project else "", max_chars=3000)
             reviewed = st.checkbox("I reviewed this project description for accuracy", value=False,
-                                   help="Confirm again whenever you save an edit. Demo evidence remains synthetic even when reviewed.")
+                                   help="Confirm again whenever you save an edit.")
             project_submitted = st.form_submit_button("Save project", type="primary")
         if project_submitted:
             try:

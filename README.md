@@ -15,8 +15,8 @@ Evidence retrieval and matching now extend the connected LangGraph workflow.
 See `RAG_AR.md` for indexing, privacy, scoring, versioning and evaluation limits.
 Apply migrations (setup_database.py) after updating. Reviewed CV text/projects
 are embedded locally with FastEmbed; pgvector retrieves evidence per capability.
-Groq assesses coverage with validated citations; completed stage outputs persist
-in PostgreSQL. The sample walkthrough remains a fixed fixture.
+The model service assesses coverage with validated citations; completed stage outputs
+persist in PostgreSQL. All user-facing analysis uses live inference.
 
 PostgreSQL + pgvector infrastructure and a versioned schema are prepared in
 `compose.yaml` and `migrations/`. See `DATABASE_AR.md`. Run `setup_database.py`
@@ -30,8 +30,8 @@ full agent workflow persistence. Retrieval/matching stage persistence is now imp
 
 My Profile now supports editable details, skills, education, experience, weekly availability,
 project creation/editing, per-project review and JSON export. Select My profile
-from Open page. Synthetic demo and personal profiles have separate storage slots;
-loading synthetic fixtures never populates the personal profile.
+from Open page. The UI uses the personal profile. Synthetic fixtures remain
+isolated in development and evaluation tools.
 
 Profiles persist in the Git-ignored `data/profiles.sqlite3` on the application host.
 This is a single-user local implementation, not authenticated multi-user storage.
@@ -53,7 +53,7 @@ can create additional projects and should be reviewed before approval.
 
 Hourly rate has been removed from profiles and old saved records are migrated.
 Pricing belongs to a future per-job estimate. RAG retrieval and matching are available through the evidence index.
-Try `fixtures/synthetic/demo_cv.txt` in the Synthetic demo workspace.
+Synthetic CV fixtures are for isolated development and evaluation only.
 
 Streamlit job intake and a LangGraph workflow:
 `START -> prepare -> analyze -> verify -> END`.
@@ -61,8 +61,11 @@ Failed JSON/schema/evidence validation routes back to analyze once, then stops.
 Pydantic validates structured output. Every requirement must quote the original job.
 Quote presence does not prove semantic correctness: human review is still required.
 
-The sample walkthrough is a FIXED fixture, not live AI inference. Connected mode
-supports Ollama or a chat-completions-compatible API with JSON-object output.
+The service automatically tries the configured API first, then Ollama on a service
+failure. Users do not select a provider or analysis mode. If both services fail,
+they see a generic request to try again in a few minutes. Provider failures are
+logged without request text or credentials. A temporary API cooldown avoids
+repeated calls during an outage; later requests retry the primary automatically.
 No model or API key is included. No model quality claims have been established.
 
 ## Run on Windows
@@ -81,10 +84,13 @@ If `venv` fails during ensurepip, install pip into that environment with:
 python -m pip --python .\.venv\Scripts\python.exe install -r requirements.txt
 ```
 
-Start with Sample walkthrough, then click Analyze job. To use a real model,
-copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml`, fill in your
-provider details and choose Connected model. Environment variables with the same
-names also work. `.env` files are NOT loaded automatically.
+The application owner configures `.streamlit/secrets.toml` using the example file.
+API_BASE_URL, API_MODEL and API_KEY configure the primary service; legacy
+compatible-api LLM_* settings remain supported. OLLAMA_BASE_URL and OLLAMA_MODEL
+configure the fallback (defaults: http://127.0.0.1:11434 and qwen3.5:4b-q4_K_M).
+Environment variables also work. Legacy local LLM_* environment settings cannot
+replace the primary API. `.env` files are NOT loaded automatically. Users simply
+paste a job and click Analyze job; no model settings appear in the UI.
 
 Ollama must already be running with the chosen model installed. Do not expect a
 cloud app's localhost to reach your laptop. Use a reachable HTTPS model endpoint

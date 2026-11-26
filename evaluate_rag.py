@@ -12,10 +12,18 @@ from assistant_core.profile import demo_profile,load_profile,save_profile
 from assistant_core.rag import build_index,retrieve
 from assistant_core.matching import match_requirements
 from assistant_core.workflow import build_graph
-from assistant_core.providers import Settings,generate,ProviderError
+from assistant_core.providers import Settings,generate,ProviderError,RateLimitError
 from assistant_core.runs import persist_match
 
 ROOT = Path(__file__).resolve().parent
+
+
+def summarize_results(results):
+    accepted = [r for r in results if "result" in r and "matching" in r["result"]]
+    return {"accepted_cases":len(accepted),
+            "service_limited_cases":sum(bool(r.get("service_limited")) for r in results),
+            "failed_cases":sum("error" in r and not r.get("service_limited") for r in results),
+            "tier_agreement":sum(r["tier_agreement"] for r in accepted)/len(accepted) if accepted else None}
 
 
 def main():
@@ -69,15 +77,22 @@ def main():
                                   "relevant_document_recall":len(relevant&retrieved)/len(relevant) if relevant else None,
                                   "top1_relevant_fraction":sum(bool(item["candidates"]) and item["candidates"][0]["metadata"]["source_id"].removeprefix("project:") in relevant for item in result["retrieval"])/len(result["retrieval"]) if relevant and result["retrieval"] else None,
                                   "result":result}
+                    except RateLimitError as exc:
+                        record = {"job_id":job["id"],"error":str(exc),"service_limited":True,
+                                  "limit_type":exc.limit_type,"retry_after_seconds":exc.retry_after_seconds}
                     except (ValueError,OSError,ProviderError) as exc:
-                        record = {"job_id":job["id"],"error":str(exc),"tier_agreement":False}
+                        record = {"job_id":job["id"],"error":str(exc)}
                     record["seconds"] = round(time.perf_counter()-start,2)
                     results.append(record)
                     print({k:v for k,v in record.items() if k!="result"},flush=True)
+                    if record.get("service_limited"):
+                        break
                 # Isolation: personal queries cannot see demo vectors.
                 personal = db.execute("SELECT count(*) FROM document_chunks WHERE workspace_id='personal'").fetchone()[0]
                 print("Personal chunks untouched:",personal,flush=True)
-    report = {"synthetic":True,"cases":results,"tier_agreement":sum(r["tier_agreement"] for r in results)/len(results),
+    report = {"synthetic":True,"cases":results,**summarize_results(results),
+              "status":"service_limited" if any(r.get("service_limited") for r in results) else "completed",
+              "unattempted_job_ids":[job["id"] for job in jobs[len(results):]],
               "limitations":"Six development fixtures, not held-out real-data validation. Recall measures candidate inclusion only. Similarity and quote checks do not prove semantic correctness. Test database writes rolled back."}
     output = ROOT/(f"data/rag-evaluation-{args.job}.json" if args.job else "data/rag-evaluation.json")
     output.write_text(json.dumps(report,indent=2),encoding="utf-8")

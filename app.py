@@ -1,12 +1,10 @@
 import json
-import os
 import time
 from functools import partial
 
 import streamlit as st
 
-from assistant_core.providers import ProviderError, Settings, generate
-from assistant_core.sample import SAMPLE_ANALYSIS, SAMPLE_JOB
+from assistant_core.providers import ProviderError, generate
 from assistant_core.workflow import build_graph
 from ui import evidence_card, styles
 from profile_page import render_profile
@@ -16,19 +14,10 @@ from assistant_core.profile import load_profile
 from assistant_core.rag import retrieve
 from assistant_core.matching import match_requirements
 from assistant_core.runs import persist_match
+from cv_page import model_settings
 
 st.set_page_config(page_title="Freelance AI | Job analysis", page_icon="🔎", layout="wide")
 styles()
-
-
-def setting(name: str, default: str = "") -> str:
-    value = os.getenv(name)
-    if value is not None:
-        return value
-    try:
-        return str(st.secrets.get(name, default))
-    except FileNotFoundError:
-        return default
 
 
 with st.sidebar:
@@ -40,43 +29,29 @@ with st.sidebar:
                 '<div class="roadmap">Proposals <small>PLANNED</small></div>'
                 '<div class="roadmap">Applications <small>PLANNED</small></div>', unsafe_allow_html=True)
     st.divider()
-    if page == "Job analysis":
-        mode = st.radio("Analysis mode", ["Sample walkthrough", "Connected model"])
-        st.caption("Explore a sample, or analyze your own opportunity with a connected model.")
     st.markdown('<div class="workspace"><strong>Your freelance workspace</strong>One opportunity at a time.</div>', unsafe_allow_html=True)
 
 if page == "My profile":
     render_profile()
     st.stop()
 
-st.markdown('<div class="topline"><span>WORKSPACE &nbsp; / &nbsp; JOB ANALYSIS</span><span class="pill">FIRST LOOK · LOCAL PREVIEW</span></div>', unsafe_allow_html=True)
+st.markdown('<div class="topline"><span>WORKSPACE &nbsp; / &nbsp; JOB ANALYSIS</span><span class="pill">YOUR WORKSPACE</span></div>', unsafe_allow_html=True)
 st.title("Find clarity before you apply.")
 st.markdown('<p class="intro">Turn a job description into clear requirements, useful context, and the right questions to ask next.</p>'
             '<div class="steps"><strong>01 &nbsp; Add opportunity</strong><span>—</span>02 &nbsp; Analyze requirements<span>—</span>03 &nbsp; Review insights</div>', unsafe_allow_html=True)
 
-if mode == "Sample walkthrough":
-    st.markdown('<div class="demo-note"><strong>You’re exploring a sample.</strong> This walkthrough uses a fixed job and predefined results. No AI model is called.</div>', unsafe_allow_html=True)
-
-include_match = False
-if mode == "Connected model":
-    include_match = st.checkbox("Include evidence-based profile matching", value=False)
-    if include_match:
-        selected_profile = st.selectbox("Match against", ["My real profile", "Synthetic demo"])
-        workspace = "demo" if selected_profile == "Synthetic demo" else "personal"
-        st.caption("Build the selected profile's evidence index in My profile first. Retrieved source excerpts are sent to the configured model for matching.")
+workspace = "personal"
+include_match = st.checkbox("Include evidence-based profile matching", value=False)
+if include_match:
+    st.caption("Build your evidence index in My profile before matching a job.")
 
 entry, guide = st.columns([1.8, 1], gap="large")
 with entry:
     with st.container(border=True):
         st.subheader("The opportunity")
         st.caption("Start with the full description. Details make the analysis more useful.")
-        if mode == "Sample walkthrough":
-            job = SAMPLE_JOB
-            st.text_area("Sample job description", value=job, height=230, disabled=True)
-        else:
-            job = st.text_area("Job description", height=230, max_chars=20000,
-                               placeholder="Paste the job description, requested skills, deliverables, budget, and timeline…")
-            st.caption("Your description is sent to the model service configured by the app owner.")
+        job = st.text_area("Job description", height=230, max_chars=20000,
+                           placeholder="Paste the job description, requested skills, deliverables, budget, and timeline…")
         analyze_clicked = st.button("Analyze job", type="primary", use_container_width=True)
         st.caption("Check requirements and source quotes before making a decision.")
 with guide:
@@ -89,16 +64,8 @@ with guide:
 if analyze_clicked:
     st.session_state.pop("analysis_result", None)
     try:
-        if mode == "Sample walkthrough":
-            model_call = lambda job, feedback: json.dumps(SAMPLE_ANALYSIS)
-        else:
-            settings = Settings(
-                provider=setting("LLM_PROVIDER", "compatible_api"),
-                base_url=setting("LLM_BASE_URL", "https://api.groq.com/openai/v1"),
-                model=setting("LLM_MODEL", "openai/gpt-oss-20b"),
-                api_key=setting("LLM_API_KEY"),
-            )
-            model_call = partial(generate, settings)
+        settings = model_settings()
+        model_call = partial(generate, settings)
         started = time.perf_counter()
         with st.spinner("Analyzing requirements and checking evidence…"):
             if include_match:
@@ -110,10 +77,10 @@ if analyze_clicked:
                 graph = build_graph(model_call)
             result = graph.invoke({"job_text": job})
         if result["error"]:
-            st.error(result["error"] + " Try another model or revise the job text.")
+            st.error("We couldn't produce a reliable analysis. Please try again or review the job description.")
         else:
             st.session_state.analysis_result = {
-                "result": result, "job": job, "mode": mode,
+                "result": result, "job": job, "origin":"live_service",
                 "seconds": round(time.perf_counter() - started, 2),
             }
             if include_match:
@@ -125,7 +92,7 @@ if analyze_clicked:
 
 saved = st.session_state.get("analysis_result")
 same_match_selection = bool(saved) and (("matching" in saved["result"]) == include_match) and (not include_match or saved.get("workspace") == workspace)
-if saved and saved["job"] == job and saved["mode"] == mode and same_match_selection:
+if saved and saved["job"] == job and saved.get("origin")=="live_service" and same_match_selection:
     result = saved["result"]
     analysis = result["analysis"]
     st.divider()
@@ -145,6 +112,8 @@ if saved and saved["job"] == job and saved["mode"] == mode and same_match_select
             if not items:
                 st.write("None identified.")
             for requirement in items:
+                if requirement.get("category")=="constraint":
+                    st.caption("Scope / constraint · excluded from experience matching")
                 evidence_card(requirement["description"], requirement["evidence_quote"])
     with questions:
         st.subheader("Requested tasks")

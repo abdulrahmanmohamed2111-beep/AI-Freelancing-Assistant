@@ -11,6 +11,49 @@ from assistant_core.workflow import build_graph
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_explicit_scope_exclusion_is_preserved_and_excluded_from_matching_capabilities(self):
+        from assistant_core.schemas import capability_requirements
+        job='Create endpoints to add and list products. Deployment is not included.'
+        response={'title':'Product API','summary':'Add and list products; deployment excluded.',
+            'requirements':[
+                {'description':'Add products','kind':'explicit','category':'capability',
+                 'evidence_quote':'Create endpoints to add and list products.'},
+                {'description':'List products','kind':'explicit','category':'capability',
+                 'evidence_quote':'Create endpoints to add and list products.'},
+                {'description':'Deployment is excluded','kind':'explicit','category':'constraint',
+                 'evidence_quote':'Deployment is not included.'}],
+            'tasks':['Implement add-product endpoint','Implement list-products endpoint'],
+            'missing_information':[],'budget':None,'deadline':None}
+        result=build_graph(lambda *_:json.dumps(response)).invoke({'job_text':job})
+        self.assertFalse(result['error'])
+        capabilities=capability_requirements(result['analysis'])
+        self.assertEqual([r['description'] for r in capabilities],['Add products','List products'])
+        self.assertEqual(result['analysis']['requirements'][2]['evidence_quote'],'Deployment is not included.')
+
+    @patch("assistant_core.providers.httpx.post")
+    def test_groq_analysis_uses_strict_schema_without_mutating_original(self,post):
+        from assistant_core.schemas import JobAnalysis
+        schema=JobAnalysis.model_json_schema()
+        original=copy.deepcopy(schema)
+        post.return_value=httpx.Response(200,request=httpx.Request('POST','https://api.groq.com'),
+                                       json={'choices':[{'message':{'content':json.dumps(SAMPLE_ANALYSIS)}}]})
+        generate(Settings('compatible_api','https://api.groq.com/openai/v1','openai/gpt-oss-20b','secret'),
+                 SAMPLE_JOB,output_schema=schema)
+        fmt=post.call_args.kwargs['json']['response_format']
+        self.assertEqual(fmt['type'],'json_schema')
+        self.assertTrue(fmt['json_schema']['strict'])
+        requirement=fmt['json_schema']['schema']['$defs']['Requirement']
+        self.assertIn('category',requirement['required'])
+        self.assertFalse(requirement['additionalProperties'])
+        self.assertEqual(schema,original)
+
+    @patch("assistant_core.providers.httpx.post")
+    def test_other_compatible_provider_keeps_json_object_mode(self,post):
+        post.return_value=httpx.Response(200,request=httpx.Request('POST','https://example.com'),
+                                       json={'choices':[{'message':{'content':'{}'}}]})
+        generate(Settings('compatible_api','https://example.com/v1','openai/gpt-oss-20b','secret'),SAMPLE_JOB)
+        self.assertEqual(post.call_args.kwargs['json']['response_format'],{'type':'json_object'})
+
     @patch("assistant_core.providers.httpx.post")
     def test_400_json_failure_classified_without_leaking_response(self, post):
         from assistant_core.providers import ModelOutputError
@@ -50,9 +93,13 @@ class WorkflowTests(unittest.TestCase):
     def test_ollama_schema_and_response(self, post):
         post.return_value = httpx.Response(200, request=httpx.Request("POST", "http://localhost"),
                                          json={"message": {"content": json.dumps(SAMPLE_ANALYSIS)}})
-        output = generate(Settings("ollama", "http://localhost:11434", "test-model"), SAMPLE_JOB)
+        output = generate(Settings("ollama", "http://localhost:11434", "test-model", "remote-secret"), SAMPLE_JOB)
         self.assertEqual(json.loads(output), SAMPLE_ANALYSIS)
         self.assertIn("properties", post.call_args.kwargs["json"]["format"])
+        self.assertFalse(post.call_args.kwargs["json"]["think"])
+        self.assertEqual(post.call_args.kwargs["json"]["options"]["num_ctx"],8192)
+        self.assertEqual(post.call_args.kwargs["json"]["options"]["num_predict"],4096)
+        self.assertNotIn("Authorization",post.call_args.kwargs["headers"])
 
     @patch("assistant_core.providers.httpx.post")
     def test_api_response(self, post):

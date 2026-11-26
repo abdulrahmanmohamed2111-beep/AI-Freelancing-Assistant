@@ -1,6 +1,8 @@
 from typing import Literal
+import re
 
 from pydantic import BaseModel, ConfigDict, Field
+from assistant_core.evidence import source_span
 
 
 class Requirement(BaseModel):
@@ -25,9 +27,13 @@ class JobAnalysis(BaseModel):
 def validate_analysis(raw: str, job_text: str) -> JobAnalysis:
     analysis = JobAnalysis.model_validate_json(raw)
     for requirement in analysis.requirements:
-        quote = requirement.evidence_quote.strip()
-        if not quote or quote not in job_text:
-            raise ValueError("A requirement has a missing or untraceable evidence quote.")
+        requirement.evidence_quote = source_span(requirement.evidence_quote, job_text)
+        # Narrow normalization of a verified, standalone English scope statement.
+        # Do not rewrite mixed clauses or infer a positive skill from an exclusion.
+        quote = re.sub(r"\s+", " ", requirement.evidence_quote).strip()
+        if re.fullmatch(r"[\w][\w /&+()'-]*?\s+(?:(?:is|are) not (?:included|required)|(?:is|are) (?:excluded|out of scope))[.!]?",quote,re.I):
+            requirement.kind = "explicit"
+            requirement.category = "constraint"
     return analysis
 
 

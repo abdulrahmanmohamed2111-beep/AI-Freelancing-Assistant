@@ -13,10 +13,11 @@ index and model prompt: supplying the answers would invalidate the evaluation.
 Document IDs are stable references for citations and expected retrieval results.
 
 The application supports job analysis and reviewed CV import into a local profile.
-Use demo_cv.txt to test upload in the Synthetic demo workspace.
-These fixtures prepare the RAG milestone; no retrieval evaluation has been executed yet.
-For immediate analysis testing, paste a description from jobs.json into Connected
-model. Compare explicit requirements, budget, deadline and missing information.
+Use demo_cv.txt only in isolated development storage, never in a real profile.
+The product UI has no synthetic workspace or sample analysis mode.
+For analysis testing, paste a description from jobs.json into Job analysis.
+This uses live inference. Compare requirements, budget, deadline and missing information.
+See RAG_AR.md for retrieval evaluation results and limitations.
 
 When real data becomes available, store it in the Git-ignored data/ or uploads/
 directory, record provenance and usage permission, and create separate held-out

@@ -28,7 +28,7 @@ class RAGTests(unittest.TestCase):
 
     def test_fabricated_citation_and_missing_coverage_rejected(self):
         retrieval = [{"requirement_index":0,"candidates":[{"chunk_id":"a","content":"Built a Python API."}]}]
-        raw = {"requirements":[{"requirement_index":0,"status":"supported","explanation":"Uses Python","gaps":[],"evidence":[{"chunk_id":"a","quote":"Built a Python API."}]}]}
+        raw = {"requirements":[{"requirement_index":0,"status":"supported","explanation":"Uses Python","gaps":[],"covered_parts":["Python API"],"evidence":[{"chunk_id":"a","quote":"Built a Python API."}]}]}
         self.assertEqual(validate_match(json.dumps(raw),retrieval)["score"],100)
         raw["requirements"][0]["evidence"][0]["quote"] = "Used React"
         with self.assertRaises(ValueError):

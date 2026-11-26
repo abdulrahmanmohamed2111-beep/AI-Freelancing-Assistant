@@ -3,6 +3,7 @@ from assistant_core.database import database_url
 from assistant_core.profile import load_profile
 from assistant_core.rag import build_index,index_status
 from assistant_core.schemas import capability_requirements
+from assistant_core.matching import RUBRIC_VERSION
 
 
 def render_index(workspace):
@@ -44,14 +45,21 @@ def render_match(saved):
     except (OSError,ValueError):
         st.warning("Could not check whether the profile has changed.")
     match = result["matching"]
+    if "grounding_review" not in match:
+        st.info("This saved result predates the additional evidence review. Analyze again to refresh it.")
+    elif match["grounding_review"].get("rubric_version") != RUBRIC_VERSION:
+        st.info("Assessment rules have changed. Analyze again to apply the current evidence checks.")
     st.metric("Evidence coverage", f"{match['score']}%" if match["score"] is not None else "Not assessable")
     st.caption(match["rubric"])
+    st.caption("Missing means the profile does not provide evidence for a requirement; it does not prove inability.")
     st.info("Requirement coverage does not guarantee readiness or acceptance. A missing critical requirement may outweigh the overall score. Review gaps before estimating delivery or quoting.")
     sources = {c["chunk_id"]:c for item in result["retrieval"] for c in item["candidates"]}
     requirements = capability_requirements(result["analysis"])
     for item in match["requirements"]:
         with st.expander(f"{item['status'].upper()} · {requirements[item['requirement_index']]['description']}",expanded=True):
             st.write(item["explanation"])
+            for part in item.get("covered_parts", []):
+                st.write("Evidence supports: "+part)
             for gap in item["gaps"]:
                 st.write("Gap: "+gap)
             for evidence in item["evidence"]:

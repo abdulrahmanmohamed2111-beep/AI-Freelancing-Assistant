@@ -18,7 +18,7 @@ def render_estimation(saved):
         return
     st.divider()
     st.subheader("Plan the work, then price the project")
-    st.caption("Estimates use this job's analysis and matching gaps. Model hours are preliminary judgments; review scope and assumptions before quoting.")
+    st.caption("Estimate delivery tasks, time and pricing for this project. Missing profile evidence does not automatically add learning time. Review scope and assumptions before quoting.")
     try:
         profile,current = load_profile(saved["workspace"])
     except (ValueError,OSError) as exc:
@@ -28,7 +28,7 @@ def render_estimation(saved):
         return
     result = saved["result"]
     if result["matching"].get("fit_tier") == "weak":
-        st.warning("Experience coverage is low. An estimate does not resolve the missing skills; review feasibility before making a commitment.")
+        st.info("Some requirements have limited profile evidence. Review your readiness privately; this does not automatically add learning tasks or hours.")
     run_id = saved["run_id"]
     with st.form(f"estimate_inputs_{run_id}"):
         weekly = st.number_input("Weekly hours available for this project",0,168,value=profile.availability_hours_per_week)
@@ -59,6 +59,8 @@ def render_estimation(saved):
     if not estimate:
         return
     calc = estimate["calculation"]
+    if estimate.get("contract_version") != "delivery-estimate-v2":
+        st.info("This estimate uses earlier planning rules. Review its tasks and remove any personal learning allowance before using it for a client proposal.")
     cols = st.columns(3)
     cols[0].metric("Effort including contingency",f"{calc['total_hours']['min']:g}–{calc['total_hours']['max']:g} h")
     weeks = calc["calendar_weeks"]
@@ -81,10 +83,12 @@ def render_estimation(saved):
                 minimum = low.number_input("Base hours — minimum",0.25,10000.0,value=float(task.hours_min),step=0.25,key=f"{run_id}_{index}_min_{saved['estimate_revision']}")
                 maximum = high.number_input("Base hours — maximum",0.25,10000.0,value=float(task.hours_max),step=0.25,key=f"{run_id}_{index}_max_{saved['estimate_revision']}")
                 assumptions = st.text_area("Task assumptions (one per line)","\n".join(task.assumptions),key=f"{run_id}_{index}_assumptions_{saved['estimate_revision']}")
+                deliverables = st.text_area("Task deliverables (one per line)","\n".join(task.deliverables),key=f"{run_id}_{index}_deliverables_{saved['estimate_revision']}")
+                st.caption("Depends on task numbers: "+(", ".join(str(i+1) for i in task.depends_on_task_indices) or "None"))
                 st.caption("Capability requirement indices: "+", ".join(map(str,task.requirement_indices)))
-                tasks.append({**task.model_dump(),"title":title,"description":description,"hours_min":minimum,"hours_max":maximum,"assumptions":lines(assumptions)})
+                tasks.append({**task.model_dump(),"title":title,"description":description,"hours_min":minimum,"hours_max":maximum,"assumptions":lines(assumptions),"deliverables":lines(deliverables)})
             assumptions = st.text_area("Overall assumptions (one per line)","\n".join(plan.assumptions))
-            risks = st.text_area("Risks (one per line)","\n".join(plan.risks))
+            risks = st.text_area("Project delivery risks (one per line)","\n".join(plan.risks))
             questions = st.text_area("Questions to resolve (one per line)","\n".join(plan.questions))
             exclusions = st.text_area("Excluded scope (one per line)","\n".join(plan.exclusions))
             tools = st.text_area("Suggested tools — proposals, not proven skills (one per line)","\n".join(plan.suggested_tools))
@@ -101,10 +105,11 @@ def render_estimation(saved):
             try:
                 changed = EstimatePlan(tasks=tasks,assumptions=lines(assumptions),risks=lines(risks),
                                        questions=lines(questions),exclusions=lines(exclusions),suggested_tools=lines(tools))
-                validate_plan(changed,result["analysis"])
+                validate_plan(changed,result["analysis"],require_deliverables=True)
                 changed_inputs = EstimateInputs(weekly_hours=edit_weekly,contingency_percent=edit_contingency,
                                                  project_hourly_rate_usd=edit_rate if edit_price else None)
-                updated = {"plan":changed.model_dump(),"inputs":changed_inputs.model_dump(),
+                updated = {"contract_version":"delivery-estimate-v2","plan":changed.model_dump(),"inputs":changed_inputs.model_dump(),
+                           "internal_notes":estimate.get("internal_notes",{}),
                            "calculation":calculate(changed,changed_inputs),"origin":"user_edited"}
                 new_revision = save_estimation(saved["workspace"],run_id,updated,saved["estimate_revision"])
                 result["estimation"] = updated

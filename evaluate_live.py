@@ -6,7 +6,7 @@ import time
 import tomllib
 from functools import partial
 
-from assistant_core.providers import Settings, ProviderError, generate
+from assistant_core.providers import Settings, ProviderError, RateLimitError, generate
 from assistant_core.workflow import build_graph
 
 CASES = [
@@ -29,7 +29,7 @@ def main():
     if settings.provider == "compatible_api" and not settings.api_key:
         print("Setup needed: run python setup_groq.py locally first. No model requests were made.")
         return 2
-    report = {"model": settings.model, "cases": [],
+    report = {"model": settings.model, "cases": [], "status":"completed",
               "limitations": "Two smoke checks only. Keyword coverage is a heuristic, not a semantic quality score; human review is required."}
     for case in CASES:
         started = time.perf_counter()
@@ -47,14 +47,23 @@ def main():
                 checks["no_invented_budget_or_deadline"] = analysis.get("budget") is None and analysis.get("deadline") is None
             record = {"id": case["id"], "checks": checks, "analysis": analysis,
                       "passed": all(checks.values()), "attempts": result["attempts"]}
+        except RateLimitError as exc:
+            report["status"] = "service_limited"
+            record = {"id":case["id"], "blocked":True, "error":str(exc),
+                      "limit_type":exc.limit_type, "retry_after_seconds":exc.retry_after_seconds}
         except (ProviderError, ValueError) as exc:
             record = {"id": case["id"], "passed": False, "error": str(exc)}
         record["seconds"] = round(time.perf_counter() - started, 2)
         report["cases"].append(record)
-        print(case["id"], "PASS" if record["passed"] else "REVIEW NEEDED", record["seconds"], "seconds")
+        print(case["id"], "BLOCKED" if record.get("blocked") else "PASS" if record["passed"] else "REVIEW NEEDED", record["seconds"], "seconds")
+        if record.get("blocked"):
+            break
+    report["unattempted_case_ids"] = [case["id"] for case in CASES[len(report["cases"]):]]
     destination = root / "evaluation-results.json"
     destination.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print("Saved evaluation-results.json. Review the evidence and inferred suggestions manually.")
+    if report["status"] == "service_limited":
+        return 2
     return 0 if all(case["passed"] for case in report["cases"]) else 1
 
 

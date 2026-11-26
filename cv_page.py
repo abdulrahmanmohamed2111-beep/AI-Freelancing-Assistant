@@ -8,20 +8,15 @@ from pydantic import ValidationError
 
 from assistant_core.cv import CVExtraction, CVProject, apply_cv, extract_cv, read_cv, redact_contacts, source_span
 from assistant_core.profile import parse_skills, save_profile
-from assistant_core.providers import Settings, ProviderError
+from assistant_core.providers import automatic_settings, ProviderError
 
 
 def model_settings():
-    def get(name, default=""):
-        value = os.environ.get(name)
-        if value is not None:
-            return value
-        try:
-            return st.secrets.get(name, default)
-        except FileNotFoundError:
-            return default
-    return Settings(get("LLM_PROVIDER", "compatible_api"), get("LLM_BASE_URL", "https://api.groq.com/openai/v1"),
-                    get("LLM_MODEL", "openai/gpt-oss-20b"), get("LLM_API_KEY"))
+    try:
+        secrets=dict(st.secrets)
+    except FileNotFoundError:
+        secrets={}
+    return automatic_settings(os.environ,secrets)
 
 
 def render_cv(workspace, profile, revision):
@@ -41,7 +36,7 @@ def render_cv(workspace, profile, revision):
         return
     st.caption("Common email and phone patterns are removed automatically. Check for remaining personal details and extraction errors below.")
     preview = st.text_area("Text to analyze — edit or remove private details", text, height=200, max_chars=30000, key=prefix+"_text")
-    st.info("Extract profile sends the text above to your configured AI provider. The uploaded file is not saved. Your saved profile changes only after you approve the draft.")
+    st.info("Your CV text is processed to prepare a profile draft. The uploaded file is not saved. Your saved profile changes only after you approve the draft.")
     if st.button("Extract profile", type="primary", key=prefix+"_extract"):
         st.session_state.pop(prefix+"_draft", None)
         try:
