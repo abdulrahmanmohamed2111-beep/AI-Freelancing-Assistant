@@ -122,6 +122,7 @@ def generate_plan(settings, analysis, matching):
                           "budget_stated":analysis["budget"],"deadline_stated":analysis["deadline"],
                           "missing_information":analysis["missing_information"],
                           "scope_constraints":[r for r in analysis["requirements"] if r.get("category")=="constraint"],
+                          "expected_deliverables":analysis.get("deliverables",[]),
                           "planning_basis":"Delivery effort only; no automatic personal learning allowance."})
     feedback = ""
     for attempt in range(2):

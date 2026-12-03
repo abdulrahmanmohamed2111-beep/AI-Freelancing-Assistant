@@ -13,6 +13,12 @@ class Requirement(BaseModel):
     evidence_quote: str = Field(description="Exact quote from the job supporting this item")
 
 
+class Deliverable(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    description: str = Field(min_length=1, max_length=1000)
+    evidence_quote: str = Field(min_length=1, description="Exact job quote supporting this requested output")
+
+
 class JobAnalysis(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1)
@@ -22,10 +28,16 @@ class JobAnalysis(BaseModel):
     missing_information: list[str]
     budget: str | None
     deadline: str | None
+    deliverables: list[Deliverable] = Field(default_factory=list,
+        description="Concrete client-requested outputs, each supported by an original job quote; exclude out-of-scope work")
+    suggested_files: list[str] = Field(default_factory=list,
+        description="Optional suggested relative output file paths; never client requirements unless explicitly requested. Use [] when files are not useful for this job.")
 
 
 def validate_analysis(raw: str, job_text: str) -> JobAnalysis:
     analysis = JobAnalysis.model_validate_json(raw)
+    for deliverable in analysis.deliverables:
+        deliverable.evidence_quote = source_span(deliverable.evidence_quote, job_text)
     for requirement in analysis.requirements:
         requirement.evidence_quote = source_span(requirement.evidence_quote, job_text)
         # Narrow normalization of a verified, standalone English scope statement.

@@ -37,6 +37,25 @@ Preserve both technology requirements AND functional deliverables; adding one
 must not replace the other. Explicitly named programming languages and frameworks
 belong in requirements, not only title, summary, tasks or suggested tools.
 Reconcile the final requirements against each source sentence for omissions.
+Populate deliverables with concrete outputs the client will receive, each with
+an exact supporting evidence_quote. Deliverables are outputs such as a working
+API, automated tests or setup documentation, not a list of skills or activities.
+Never include work explicitly excluded by the job. Also return suggested_files:
+an optional concise list of relative output paths for a useful delivery structure.
+These file names are implementation suggestions, never additional client scope.
+Suggest a coherent delivery package, not merely three illustrative file names.
+For a small database-backed Python API consider the entry point, persistence,
+request/response schemas, requested tests, dependency manifest and requested
+setup documentation. Separate modules only when helpful; do not overengineer or
+add deployment files for explicitly excluded deployment. Include useful nested
+relative paths for folders such as tests. Adapt to this specific job; do not
+impose a Python structure on other domains or manufacture requirements.
+Use [] if a file structure is not useful. Do not create real files or claim work
+has already been delivered. Return plain path names without Markdown fences.
+The deliverables list SUPPLEMENTS requirements; it NEVER replaces them. If the
+job requests automated tests and setup documentation, BOTH must still appear as
+separate explicit capability requirements even when also listed in deliverables.
+Perform the sentence-by-sentence requirements audit AFTER filling deliverables.
 """
 
 

@@ -55,6 +55,19 @@ def styles():
     .source {border-left:2px solid #b7dcd4;padding-left:12px;margin-top:12px;color:#5a7182;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
     .source small {display:block;color:#527067;font-size:10px;letter-spacing:.08em;margin-bottom:4px}
     .footer {color:#6b7c8f;font-size:11px;margin-top:30px;padding-top:17px;border-top:1px solid #dfe6ed}
+    .file-tree {background:#fff;border:1px solid #dce6ed;border-radius:14px;padding:18px 20px;margin:12px 0;font-size:15px;overflow-wrap:anywhere}
+    .file-tree-header {display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #e7edf2;padding-bottom:12px;margin-bottom:10px}
+    .file-tree-header strong {color:#20374d}.file-tree-header span {color:#66788c;font-size:13px}
+    .file-tree ul {list-style:none;margin:0;padding-left:22px;border-left:1px solid #dce6ed}
+    .file-tree > ul {padding-left:0;border-left:0}
+    .file-tree li {list-style:none;margin:0;padding:5px 0}
+    .file-tree summary {cursor:pointer;color:#23586a;padding:3px 0;font-weight:600}
+    .file-tree summary:focus-visible {outline:2px solid #30b4a2;outline-offset:3px}
+    .file-tree .file-row {display:flex;align-items:baseline;gap:10px;line-height:1.65}
+    .file-tree .file-icon {color:#087f73;font-family:monospace;flex-shrink:0;min-width:20px;font-size:14px}
+    .file-tree .file-name {font-family:ui-monospace,Consolas,monospace;color:#20374d;font-size:14px}
+    .file-tree .file-purpose {font-family:inherit;font-size:13px;color:#6a7e91;margin-left:8px}
+    @media(max-width:600px){.file-tree .file-row{flex-wrap:wrap;gap:4px}.file-tree .file-purpose{width:100%;margin-left:30px}}
     @media(max-width:700px){.block-container{padding:1.5rem 1rem}h1{font-size:2rem!important}.topline{margin-bottom:20px}.guide{padding:20px}.steps{gap:7px}}
     </style>''', unsafe_allow_html=True)
 
@@ -63,3 +76,50 @@ def evidence_card(description, quote):
     st.markdown(f'<div class="evidence"><div class="evidence-title">{escape(description)}</div>'
                 f'<div class="source"><small>SOURCE EVIDENCE</small>“{escape(quote)}”</div></div>',
                 unsafe_allow_html=True)
+
+
+def delivery_structure_html(paths):
+    """Render suggested paths only; never inspect or create filesystem entries."""
+    tree = {}
+    unique = set()
+    folders = set()
+    for path in paths:
+        normalized = path.strip().replace("\\", "/")
+        parts = normalized.split("/")
+        if not normalized or len(parts)>12 or any(p in {"", ".", ".."} for p in parts) or ":" in parts[0]:
+            continue
+        if normalized in unique:
+            continue
+        unique.add(normalized)
+        node = tree
+        for index, part in enumerate(parts[:-1]):
+            folders.add("/".join(parts[:index+1]))
+            node = node.setdefault(part, {"children":{}, "file":False})["children"]
+        node.setdefault(parts[-1], {"children":{}, "file":False})["file"] = True
+
+    def render(node):
+        rows=[]
+        for name, value in sorted(node.items(),key=lambda pair:(not bool(pair[1]['children']),pair[0].lower())):
+            label=escape(name)
+            if value['children']:
+                rows.append('<li><details open><summary><span aria-hidden="true">📁 </span>'+label+'/</summary><ul>'+render(value['children'])+'</ul></details></li>')
+            if value['file']:
+                icon="‹/›" if name.rsplit('.',1)[-1].lower() in {'py','js','ts','tsx','jsx','sql','html','css','sh','r'} else "▤"
+                purpose={'main.py':'Application entry point','database.py':'Database access',
+                         'schemas.py':'Data validation schemas','models.py':'Data models',
+                         'requirements.txt':'Python dependencies','pyproject.toml':'Python project configuration',
+                         'package.json':'JavaScript project configuration','readme.md':'Project documentation'}.get(name.lower(),'')
+                if name.lower().startswith('test_') and name.endswith('.py'):
+                    purpose='Automated tests'
+                hint='<span class="file-purpose" title="Typical role inferred from the file name">'+purpose+'</span>' if purpose else ''
+                rows.append('<li><div class="file-row"><span class="file-icon" aria-hidden="true">'+icon+'</span><span class="file-name">'+label+'</span>'+hint+'</div></li>')
+        return ''.join(rows)
+
+    counts=f"{len(unique)} {'file' if len(unique)==1 else 'files'} · {len(folders)} {'folder' if len(folders)==1 else 'folders'}"
+    return ('<div class="file-tree" aria-label="Suggested project files"><div class="file-tree-header">'
+            '<strong>Project files</strong><span>'+counts+'</span></div><ul>'
+            +render(tree)+'</ul></div>')
+
+
+def delivery_structure(paths):
+    st.markdown(delivery_structure_html(paths),unsafe_allow_html=True)

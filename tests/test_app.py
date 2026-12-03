@@ -8,6 +8,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 from assistant_core.providers import Settings, ProviderError, RateLimitError, _primary_cooldowns
 from assistant_core.sample import SAMPLE_ANALYSIS,SAMPLE_JOB
+from assistant_core.access import Principal
 
 APP=str(Path(__file__).resolve().parents[1]/'app.py')
 
@@ -15,6 +16,9 @@ APP=str(Path(__file__).resolve().parents[1]/'app.py')
 class AppTests(unittest.TestCase):
     def setUp(self):
         _primary_cooldowns.clear()
+        login=patch('auth_ui.require_login',return_value=Principal('test-owner','tester','personal'))
+        login.start()
+        self.addCleanup(login.stop)
 
     def settings(self):
         return Settings('compatible_api','https://example.com/v1','api-test','remote-test-secret',
@@ -46,9 +50,10 @@ class AppTests(unittest.TestCase):
              patch('assistant_core.matching.match_requirements',return_value={'score':0,'rubric':'Test','requirements':[]}) as match, \
              patch('assistant_core.runs.persist_match',return_value='test-run-id'):
             app=AppTest.from_file(APP).run()
-            next(c for c in app.checkbox if c.label=='Include evidence-based profile matching').check().run()
             app.text_area[0].set_value(SAMPLE_JOB)
             next(b for b in app.button if b.label=='Analyze job').click().run()
+            match.assert_not_called()
+            next(b for b in app.button if b.label=='Check my fit').click().run()
             self.assertFalse(app.exception)
             self.assertTrue(any(m.label=='Evidence coverage' for m in app.metric))
             self.assertIs(gen.call_args.args[0],config)

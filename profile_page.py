@@ -10,11 +10,10 @@ from cv_page import render_cv
 from rag_ui import render_index
 
 
-def render_profile():
+def render_profile(workspace):
     st.markdown('<div class="eyebrow">Workspace / My profile</div>', unsafe_allow_html=True)
     st.title("Put your experience in focus.")
     st.write("Build a clear record of your skills and the work that supports them.")
-    workspace = "personal"
     st.caption("Your profile and reviewed projects support your job assessments.")
     try:
         profile, revision = load_profile(workspace)

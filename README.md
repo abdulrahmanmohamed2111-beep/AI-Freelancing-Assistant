@@ -5,6 +5,22 @@ English UI and proposals; multiple freelance domains with a technical focus.
 
 ## Current milestone
 
+The opportunity workspace now shows one stage at a time: Analyze job opens
+Analysis; Check my fit runs retrieval/matching and opens Matching; Estimate this
+project opens Estimation. Completed-stage navigation reuses accepted session
+results without new model calls. Failed matching/save attempts retain analysis;
+a successful replacement analysis starts a fresh workflow. Estimation shows a
+compact delivery table with editing and regeneration in collapsible sections.
+Proposal is visibly planned and disabled. Stage navigation reuses session results;
+Saved opportunities restores completed matching runs and their latest estimates.
+Local account registration and sign-in now bind each freelancer to an owned workspace.
+See `AUTH_AR.md` for setup, legacy-owner assignment, session behavior and limitations.
+
+Analysis includes Expected deliverables with verified source quotes, plus an
+optional Suggested delivery structure. File names are explicitly implementation
+suggestions and never become extra matching requirements. Older analyses fall
+back to their requested-task list until reanalyzed; no model runs on navigation.
+
 Time/cost estimation now continues from the saved analysis and matching run.
 See `ESTIMATION_AR.md`. Model task-hour ranges are editable; deterministic tools
 calculate explicit contingency, duration from project availability and optional
@@ -22,7 +38,8 @@ PostgreSQL + pgvector infrastructure and a versioned schema are prepared in
 `compose.yaml` and `migrations/`. See `DATABASE_AR.md`. Run `setup_database.py`
 with Docker Desktop running to migrate existing local profiles, then
 `check_database.py` for rollback-only integration checks. Until setup succeeds,
-the app retains SQLite storage. Local PostgreSQL integration checks passed:
+legacy administration tools retain SQLite storage; the authenticated web app requires
+PostgreSQL and migration 003_accounts. Local PostgreSQL integration checks passed:
 vector distance, profile round trip, normalized project rows, revision history
 and stale-write rejection. Two legacy profile payloads matched their SQLite
 source after migration. Agent/vector tables remain schema preparation, not
@@ -30,13 +47,15 @@ full agent workflow persistence. Retrieval/matching stage persistence is now imp
 
 My Profile now supports editable details, skills, education, experience, weekly availability,
 project creation/editing, per-project review and JSON export. Select My profile
-from Open page. The UI uses the personal profile. Synthetic fixtures remain
+from Open page. The UI uses the signed-in account's owned profile. Synthetic fixtures remain
 isolated in development and evaluation tools.
 
-Profiles persist in the Git-ignored `data/profiles.sqlite3` on the application host.
-This is a single-user local implementation, not authenticated multi-user storage.
-Set `FREELANCE_DATA_DIR` to override the storage directory (used by isolated tests).
-Before online deployment, add access control and migrate to durable hosted storage.
+Authenticated profiles, approved CV text, projects, workflow results and account
+sessions persist in PostgreSQL. The old Git-ignored SQLite profile file is retained
+for recovery and offline legacy tools. Set `FREELANCE_DATA_DIR` only for isolated
+legacy tests; the account UI fails closed without PostgreSQL. New registrations
+never inherit the existing personal workspace: its owner links it with the local
+`manage_accounts.py --claim-legacy USERNAME` command after registering.
 Upload CV is the default profile tab. It supports UTF-8 TXT and text-based PDF
 (5 MB, 20 pages, 30,000 extracted characters maximum). Scanned, encrypted or
 unreadable PDFs are rejected with an explanation; OCR is not included.
@@ -115,9 +134,12 @@ for cloud deployment. Remote job text is transmitted to the configured provider.
 
 Deploy this directory as the repository root; select `app.py` as the Streamlit
 entrypoint. Configure credentials through deployment secrets, never source code.
-Job analysis results remain only in the current Streamlit session; profiles persist locally. It is not
-yet the persistent final application. Use synthetic jobs for a public demo until
-authentication and data retention controls are implemented.
+Use durable PostgreSQL, apply migrations and review `AUTH_AR.md` before hosting.
+Completed matching runs and estimates persist per account; analysis-only runs
+and unsaved drafts still live in the Streamlit session. HTTPS, deployment-specific
+registration/usage controls and a password-recovery flow remain deployment work.
+Local registration, session validation and ownership checks are implemented;
+this change does not publish the app or constitute an independent security audit.
 
 ## Remaining milestones
 

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
+from assistant_core.access import require_workspace
 from psycopg.types.json import Jsonb
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,12 +44,14 @@ def migrate():
 
 
 def load(workspace):
+    require_workspace(workspace)
     with connection() as db:
         row = db.execute("SELECT payload,revision FROM profiles WHERE workspace_id=%s", (workspace,)).fetchone()
     return row
 
 
 def save(workspace, payload, revision):
+    require_workspace(workspace)
     with connection() as db:
         # Serialize first saves as well as updates; stale writers are rejected.
         db.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))

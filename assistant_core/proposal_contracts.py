@@ -2,11 +2,12 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator,field_validator
 
 from assistant_core.estimation import EstimateInputs, EstimatePlan, calculate, validate_plan
 from assistant_core.evidence import source_span
 from assistant_core.schemas import capability_requirements
+from assistant_core.access import validate_workspace_id,require_workspace
 
 
 class Contract(BaseModel):
@@ -14,7 +15,7 @@ class Contract(BaseModel):
 
 
 class StageReferences(Contract):
-    workspace_id: Literal["personal", "demo"]
+    workspace_id: str
     job_id: str = Field(min_length=1)
     run_id: str = Field(min_length=1)
     job_version: int = Field(ge=1)
@@ -22,6 +23,12 @@ class StageReferences(Contract):
     analysis_revision: int = Field(ge=1)
     matching_revision: int = Field(ge=1)
     estimation_revision: int = Field(ge=1)
+
+    @field_validator('workspace_id')
+    @classmethod
+    def valid_workspace(cls,value):
+        validate_workspace_id(value)
+        return value
 
 
 class ClientTaskCopy(Contract):
@@ -122,6 +129,7 @@ def prepare_proposal_context(references, analysis, estimation, selection, pricin
     Source quote validation establishes traceability, not semantic truth of claims.
     """
     refs=StageReferences.model_validate(references)
+    require_workspace(refs.workspace_id)
     if estimation.get("contract_version")!="delivery-estimate-v2":
         raise ValueError("Review and save a delivery-only estimate before preparing a client proposal.")
     client=ClientSelection.model_validate(selection)

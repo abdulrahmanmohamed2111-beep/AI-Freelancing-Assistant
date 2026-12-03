@@ -104,6 +104,12 @@ class CVTests(unittest.TestCase):
 
 
 class CVUITests(unittest.TestCase):
+    def setUp(self):
+        from assistant_core.access import Principal
+        login=patch('auth_ui.require_login',return_value=Principal('test-owner','tester','personal'))
+        login.start()
+        self.addCleanup(login.stop)
+
     def test_upload_review_requires_approval_before_save(self):
         from streamlit.testing.v1 import AppTest
         upload = BytesIO(TEXT.encode()); upload.name = "synthetic.txt"

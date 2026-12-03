@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from assistant_core.cv import CVExtraction, CVProject, apply_cv, extract_cv, read_cv, redact_contacts, source_span
 from assistant_core.profile import parse_skills, save_profile
 from assistant_core.providers import automatic_settings, ProviderError
+from assistant_core.access import require_workspace
 
 
 def model_settings():
@@ -20,6 +21,7 @@ def model_settings():
 
 
 def render_cv(workspace, profile, revision):
+    require_workspace(workspace)
     st.subheader("Start with your CV")
     st.write("Upload your CV, review the extracted details, then save them to your profile.")
     uploaded = st.file_uploader("Upload CV", type=["pdf", "txt"], key=f"cv_upload_{workspace}",

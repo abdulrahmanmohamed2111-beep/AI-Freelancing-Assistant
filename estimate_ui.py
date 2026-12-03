@@ -7,6 +7,7 @@ from assistant_core.profile import load_profile
 from assistant_core.providers import ProviderError
 from assistant_core.runs import save_estimation
 from cv_page import model_settings
+from assistant_core.access import require_workspace
 
 
 def lines(value):
@@ -14,9 +15,9 @@ def lines(value):
 
 
 def render_estimation(saved):
+    require_workspace(saved['workspace'])
     if "matching" not in saved["result"]:
         return
-    st.divider()
     st.subheader("Plan the work, then price the project")
     st.caption("Estimate delivery tasks, time and pricing for this project. Missing profile evidence does not automatically add learning time. Review scope and assumptions before quoting.")
     try:
@@ -30,7 +31,8 @@ def render_estimation(saved):
     if result["matching"].get("fit_tier") == "weak":
         st.info("Some requirements have limited profile evidence. Review your readiness privately; this does not automatically add learning tasks or hours.")
     run_id = saved["run_id"]
-    with st.form(f"estimate_inputs_{run_id}"):
+    panel = st.expander("Generate a new estimate",expanded=False) if result.get("estimation") else st.container()
+    with panel, st.form(f"estimate_inputs_{run_id}"):
         weekly = st.number_input("Weekly hours available for this project",0,168,value=profile.availability_hours_per_week)
         contingency = st.number_input("Explicit contingency (%)",0.0,100.0,value=20.0,step=5.0,
                                       help="A visible planning allowance, not a measured risk probability. Change it for this project.")
@@ -71,8 +73,13 @@ def render_estimation(saved):
     st.caption(calc["method"])
     st.write("Client budget:",result["analysis"]["budget"] or "Not stated"," · Client deadline:",result["analysis"]["deadline"] or "Not stated")
     st.caption("Client constraints are shown for comparison; the estimate is not automatically forced to fit them.")
-    with st.expander("Review and edit the saved estimate",expanded=True):
-        plan = EstimatePlan.model_validate(estimate["plan"])
+    plan = EstimatePlan.model_validate(estimate["plan"])
+    st.subheader("Delivery plan")
+    st.dataframe([{"Task":task.title,"Base effort":f"{task.hours_min:g}–{task.hours_max:g} h",
+                   "Depends on":", ".join(str(i+1) for i in task.depends_on_task_indices) or "None",
+                   "Deliverables":"; ".join(task.deliverables)}
+                  for task in plan.tasks],hide_index=True,width="stretch")
+    with st.expander("Review and edit the saved estimate",expanded=False):
         with st.form(f"estimate_edit_{run_id}_{saved['estimate_revision']}"):
             tasks = []
             for index,task in enumerate(plan.tasks):

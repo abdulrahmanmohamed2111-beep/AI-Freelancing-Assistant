@@ -17,7 +17,7 @@ class EstimateUITests(unittest.TestCase):
              patch.object(estimate_ui,"build_estimation_graph",return_value=graph), \
              patch.object(estimate_ui,"model_settings",return_value=None), \
              patch.object(estimate_ui,"save_estimation",side_effect=[1,2]) as save:
-            app = AppTest.from_string("import streamlit as st\nfrom estimate_ui import render_estimation\nrender_estimation(st.session_state['saved'])")
+            app = AppTest.from_string("import streamlit as st\nfrom estimate_ui import render_estimation\nrender_estimation(st.session_state['saved'])",default_timeout=10)
             app.session_state["saved"] = {"workspace":"demo","profile_revision":1,"run_id":"test-run", "result":{"analysis":ANALYSIS,"matching":MATCH}}
             app.run()
             next(b for b in app.button if b.label=="Generate time & cost estimate").click().run()

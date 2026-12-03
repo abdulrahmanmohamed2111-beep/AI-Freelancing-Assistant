@@ -1,10 +1,9 @@
-"""Single-user local profiles. Demo data is stored separately from real data."""
+"""Workspace-scoped profiles; legacy demo data is isolated from user accounts."""
 import json
 import os
 from pathlib import Path
 import sqlite3
 from contextlib import contextmanager
-from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,11 +74,11 @@ def connect():
 
 
 def validate_workspace(workspace):
-    if workspace not in {"personal", "demo"}:
-        raise ValueError("Unknown profile workspace.")
+    from assistant_core.access import require_workspace
+    require_workspace(workspace)
 
 
-def load_profile(workspace: Literal["personal", "demo"]) -> tuple[Profile, int]:
+def load_profile(workspace: str) -> tuple[Profile, int]:
     validate_workspace(workspace)
     from assistant_core import database
     if database.database_url():

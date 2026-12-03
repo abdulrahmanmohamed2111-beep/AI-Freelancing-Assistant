@@ -3,9 +3,11 @@ from hashlib import sha256
 from uuid import uuid4
 from psycopg.types.json import Jsonb
 from assistant_core import database
+from assistant_core.access import require_workspace
 
 
 def persist_match(workspace,job,result,profile_revision):
+    require_workspace(workspace)
     digest = sha256(job.encode()).hexdigest()
     with database.connection() as db:
         db.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE",(workspace,))
@@ -23,6 +25,7 @@ def persist_match(workspace,job,result,profile_revision):
 
 
 def save_estimation(workspace, run_id, output, expected_revision=0):
+    require_workspace(workspace)
     """Append a version to the same run, rejecting stale runs and concurrent edits."""
     with database.connection() as db:
         db.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE",(workspace,))
@@ -45,3 +48,36 @@ def save_estimation(workspace, run_id, output, expected_revision=0):
                    (workspace,run_id,revision,Jsonb(refs),Jsonb(output)))
         db.execute("UPDATE proposals SET approval_status='stale' WHERE workspace_id=%s AND run_id=%s",(workspace,run_id))
     return revision
+
+
+def list_runs(workspace,limit=50):
+    require_workspace(workspace)
+    with database.connection() as db:
+        rows=db.execute('''SELECT r.id,a.output->>'title',r.created_at,r.status
+            FROM workflow_runs r JOIN stage_results a
+              ON a.workspace_id=r.workspace_id AND a.run_id=r.id AND a.stage='analysis' AND a.revision=1
+            WHERE r.workspace_id=%s ORDER BY r.created_at DESC,r.id LIMIT %s''',
+            (workspace,max(1,min(int(limit),100)))).fetchall()
+    return [{'id':r[0],'title':r[1] or 'Untitled opportunity','created_at':r[2],'status':r[3]} for r in rows]
+
+
+def load_run(workspace,run_id):
+    require_workspace(workspace)
+    with database.connection() as db:
+        row=db.execute('''SELECT r.profile_revision,r.status,j.description
+            FROM workflow_runs r JOIN jobs j ON j.workspace_id=r.workspace_id AND j.id=r.job_id
+            WHERE r.workspace_id=%s AND r.id=%s''',(workspace,run_id)).fetchone()
+        if not row:
+            raise ValueError('This saved opportunity is not available to your account.')
+        stages=db.execute('''SELECT DISTINCT ON (stage) stage,revision,output FROM stage_results
+            WHERE workspace_id=%s AND run_id=%s ORDER BY stage,revision DESC''',(workspace,run_id)).fetchall()
+    outputs={s[0]:s[2] for s in stages}
+    if not {'analysis','retrieval','matching'}<=outputs.keys():
+        raise ValueError('This workflow is not ready to open yet.')
+    saved={'workspace':workspace,'profile_revision':row[0],'run_id':run_id,
+           'job':row[2],'origin':'live_service','seconds':None,'stale':row[1]=='stale',
+           'result':{**outputs,'error':'','attempts':1}}
+    estimate=next((s[1] for s in stages if s[0]=='estimation'),None)
+    if estimate is not None:
+        saved['estimate_revision']=estimate
+    return saved

@@ -4,6 +4,7 @@ from assistant_core.profile import load_profile
 from assistant_core.rag import build_index,index_status
 from assistant_core.schemas import capability_requirements
 from assistant_core.matching import RUBRIC_VERSION
+from assistant_core.access import require_workspace
 
 
 def render_index(workspace):
@@ -31,11 +32,11 @@ def render_index(workspace):
         st.error(str(exc))
 
 
-def render_match(saved):
+def render_match(saved, *, compact=False):
+    require_workspace(saved['workspace'])
     result = saved["result"]
     if "matching" not in result:
         return
-    st.divider()
     st.subheader("Your fit, backed by evidence")
     st.caption(f"{'Synthetic demo' if saved['workspace']=='demo' else 'Your profile'} · profile version {saved['profile_revision']} · run {saved['run_id'][:8]}")
     try:
@@ -56,7 +57,7 @@ def render_match(saved):
     sources = {c["chunk_id"]:c for item in result["retrieval"] for c in item["candidates"]}
     requirements = capability_requirements(result["analysis"])
     for item in match["requirements"]:
-        with st.expander(f"{item['status'].upper()} · {requirements[item['requirement_index']]['description']}",expanded=True):
+        with st.expander(f"{item['status'].upper()} · {requirements[item['requirement_index']]['description']}",expanded=not compact):
             st.write(item["explanation"])
             for part in item.get("covered_parts", []):
                 st.write("Evidence supports: "+part)

@@ -1,134 +1,245 @@
+"""One opportunity, one visible workflow stage at a time."""
 import json
 import time
 from functools import partial
 
 import streamlit as st
-
 from assistant_core.providers import ProviderError, generate
 from assistant_core.workflow import build_graph
-from ui import evidence_card, styles
-from profile_page import render_profile
-from rag_ui import render_match
-from estimate_ui import render_estimation
 from assistant_core.profile import load_profile
 from assistant_core.rag import retrieve
 from assistant_core.matching import match_requirements
-from assistant_core.runs import persist_match
+from assistant_core.runs import persist_match, list_runs, load_run
+from assistant_core.access import active_workspace, account_scope
+from auth_ui import require_login, logout
 from cv_page import model_settings
+from ui import evidence_card, styles, delivery_structure
+from profile_page import render_profile
+from rag_ui import render_match
+from estimate_ui import render_estimation
 
-st.set_page_config(page_title="Freelance AI | Job analysis", page_icon="🔎", layout="wide")
-styles()
+
+def go_to(stage):
+    st.session_state.opportunity_stage = stage
 
 
-with st.sidebar:
-    st.markdown('<div class="brand"><span class="brand-icon">f.</span>Freelance AI</div>'
-                '<div class="eyebrow">Workspace</div>', unsafe_allow_html=True)
-    page = st.selectbox("Open page", ["Job analysis", "My profile"], key="workspace_page")
-    st.markdown(
-                '<div class="eyebrow">Coming next</div>'
-                '<div class="roadmap">Proposals <small>PLANNED</small></div>'
-                '<div class="roadmap">Applications <small>PLANNED</small></div>', unsafe_allow_html=True)
-    st.divider()
-    st.markdown('<div class="workspace"><strong>Your freelance workspace</strong>One opportunity at a time.</div>', unsafe_allow_html=True)
-
-if page == "My profile":
-    render_profile()
-    st.stop()
-
-st.markdown('<div class="topline"><span>WORKSPACE &nbsp; / &nbsp; JOB ANALYSIS</span><span class="pill">YOUR WORKSPACE</span></div>', unsafe_allow_html=True)
-st.title("Find clarity before you apply.")
-st.markdown('<p class="intro">Turn a job description into clear requirements, useful context, and the right questions to ask next.</p>'
-            '<div class="steps"><strong>01 &nbsp; Add opportunity</strong><span>—</span>02 &nbsp; Analyze requirements<span>—</span>03 &nbsp; Review insights</div>', unsafe_allow_html=True)
-
-workspace = "personal"
-include_match = st.checkbox("Include evidence-based profile matching", value=False)
-if include_match:
-    st.caption("Build your evidence index in My profile before matching a job.")
-
-entry, guide = st.columns([1.8, 1], gap="large")
-with entry:
-    with st.container(border=True):
+def render_intake(saved):
+    st.title("Find your next opportunity.")
+    st.markdown('<p class="intro">Start with the job description. Review the scope, check your fit, then plan delivery in a focused workspace.</p>', unsafe_allow_html=True)
+    if saved:
+        st.info("Your current results stay available until a new analysis succeeds. A new analysis starts a fresh workflow; its matching and estimate must be generated again.")
+        st.button("Back to analysis", on_click=go_to, args=("Analysis",))
+    entry, guide = st.columns([1.8, 1], gap="large")
+    with entry, st.container(border=True):
         st.subheader("The opportunity")
-        st.caption("Start with the full description. Details make the analysis more useful.")
-        job = st.text_area("Job description", height=230, max_chars=20000,
-                           placeholder="Paste the job description, requested skills, deliverables, budget, and timeline…")
-        analyze_clicked = st.button("Analyze job", type="primary", use_container_width=True)
-        st.caption("Check requirements and source quotes before making a decision.")
-with guide:
-    st.markdown('<div class="guide"><div class="eyebrow" style="margin-top:0">A clearer starting point</div>'
-                '<h3>Know what the job really needs.</h3><p>A focused breakdown to help you decide your next step.</p>'
-                '<div class="guide-item"><span class="guide-num">1</span><div><strong>Separate fact from inference</strong>See what the client asked for and what may need clarification.</div></div>'
-                '<div class="guide-item"><span class="guide-num">2</span><div><strong>Trace every requirement</strong>Review the original wording behind each extracted requirement.</div></div>'
-                '<div class="guide-item"><span class="guide-num">3</span><div><strong>Ask better questions</strong>Spot missing scope, delivery details, and acceptance criteria.</div></div></div>', unsafe_allow_html=True)
+        st.caption("Include requested skills, deliverables, budget and timeline when available.")
+        job = st.text_area("Job description", value=saved["job"] if saved else "",
+                           height=280, max_chars=20000, key="job_description",
+                           placeholder="Paste the complete job description here…")
+        if st.button("Analyze job", type="primary", use_container_width=True):
+            try:
+                with st.spinner("Understanding the scope and checking source quotes…"):
+                    started = time.perf_counter()
+                    result = build_graph(partial(generate, model_settings())).invoke({"job_text": job})
+                if result["error"]:
+                    st.error("We couldn't produce a reliable analysis. Please try again or review the job description.")
+                else:
+                    st.session_state.analysis_result = {
+                        "result": result, "job": job, "origin": "live_service",
+                        "workspace": active_workspace(),
+                        "seconds": round(time.perf_counter() - started, 2),
+                    }
+                    go_to("Analysis")
+                    st.rerun()
+            except (ValueError, ProviderError, OSError) as exc:
+                st.error(str(exc))
+    with guide:
+        st.markdown('<div class="guide"><div class="eyebrow">Your application workflow</div>'
+                    '<h3>A clear decision at every stage.</h3>'
+                    '<p><strong>Analysis</strong><br>Understand the deliverables and open questions.</p>'
+                    '<p><strong>Matching</strong><br>Compare requirements with your profile evidence.</p>'
+                    '<p><strong>Estimation</strong><br>Plan tasks, effort and project pricing.</p>'
+                    '<p><strong>Proposal · Coming soon</strong><br>Prepare your technical and financial offer.</p></div>',
+                    unsafe_allow_html=True)
 
-if analyze_clicked:
-    st.session_state.pop("analysis_result", None)
-    try:
-        settings = model_settings()
-        model_call = partial(generate, settings)
-        started = time.perf_counter()
-        with st.spinner("Analyzing requirements and checking evidence…"):
-            if include_match:
-                _, profile_revision = load_profile(workspace)
-                graph = build_graph(model_call,
-                    retrieve=lambda analysis: retrieve(workspace,analysis,profile_revision),
-                    match=lambda analysis,evidence: match_requirements(settings,analysis,evidence))
-            else:
-                graph = build_graph(model_call)
-            result = graph.invoke({"job_text": job})
-        if result["error"]:
-            st.error("We couldn't produce a reliable analysis. Please try again or review the job description.")
-        else:
-            st.session_state.analysis_result = {
-                "result": result, "job": job, "origin":"live_service",
-                "seconds": round(time.perf_counter() - started, 2),
-            }
-            if include_match:
-                run_id = persist_match(workspace,job,result,profile_revision)
-                st.session_state.analysis_result.update(workspace=workspace,profile_revision=profile_revision,run_id=run_id)
-    except (ValueError, ProviderError,OSError) as exc:
-        st.session_state.pop("analysis_result",None)
-        st.error(str(exc))
 
-saved = st.session_state.get("analysis_result")
-same_match_selection = bool(saved) and (("matching" in saved["result"]) == include_match) and (not include_match or saved.get("workspace") == workspace)
-if saved and saved["job"] == job and saved.get("origin")=="live_service" and same_match_selection:
+def render_analysis(saved):
     result = saved["result"]
     analysis = result["analysis"]
-    st.divider()
-    st.markdown('<div class="eyebrow">Your opportunity brief</div>', unsafe_allow_html=True)
-    st.subheader(analysis["title"])
+    st.subheader("Understand the scope")
     st.write(analysis["summary"])
+    explicit = sum(r["kind"] == "explicit" for r in analysis["requirements"])
     cols = st.columns(3)
     cols[0].metric("Budget stated", analysis["budget"] or "Not specified")
     cols[1].metric("Timeline stated", analysis["deadline"] or "Not specified")
-    cols[2].metric("Analysis attempts", result["attempts"])
-    count_explicit = sum(r["kind"] == "explicit" for r in analysis["requirements"])
-    count_inferred = len(analysis["requirements"]) - count_explicit
-    explicit, inferred, questions = st.tabs([f"Explicit requirements · {count_explicit}", f"Inferred suggestions · {count_inferred}", "Tasks & questions"])
-    for tab, kind in [(explicit, "explicit"), (inferred, "inferred")]:
+    cols[2].metric("Explicit requirements", explicit)
+    st.subheader("Expected deliverables")
+    st.caption("What the client should receive when the agreed work is complete.")
+    deliverables = analysis.get("deliverables", [])
+    if deliverables:
+        for item in deliverables:
+            evidence_card(item["description"], item["evidence_quote"])
+    else:
+        # Keep older accepted results readable without inventing new model output.
+        for task in analysis["tasks"]:
+            st.write("• " + task)
+        if analysis["tasks"]:
+            st.caption("From this analysis's requested tasks. A new analysis can provide separate, source-linked deliverables and file suggestions.")
+        else:
+            st.write("No concrete deliverables identified. Clarify the expected outputs with the client.")
+    files = analysis.get("suggested_files", [])
+    if files:
+        with st.expander("Suggested delivery structure", expanded=True):
+            st.caption("Implementation suggestion · File names, organization and typical file roles can be changed. Roles are inferred from conventional names. This does not add client requirements or create files.")
+            delivery_structure(files)
+    st.divider()
+    tabs = st.tabs([f"Explicit requirements · {explicit}",
+                    f"Inferred suggestions · {len(analysis['requirements']) - explicit}", "Tasks & questions"])
+    for tab, kind in zip(tabs[:2], ["explicit", "inferred"]):
         with tab:
             items = [r for r in analysis["requirements"] if r["kind"] == kind]
             if not items:
                 st.write("None identified.")
             for requirement in items:
-                if requirement.get("category")=="constraint":
+                if requirement.get("category") == "constraint":
                     st.caption("Scope / constraint · excluded from experience matching")
                 evidence_card(requirement["description"], requirement["evidence_quote"])
-    with questions:
+    with tabs[2]:
         st.subheader("Requested tasks")
         for task in analysis["tasks"]:
             st.write("• " + task)
         st.subheader("Questions to clarify")
         for question in analysis["missing_information"]:
             st.write("• " + question)
-    st.caption(f"Completed in {saved['seconds']}s. Source quotes are checked automatically; review their meaning yourself.")
+        if not analysis["missing_information"]:
+            st.write("No additional questions identified. Review scope before committing.")
+    timing=f"Analysis completed in {saved['seconds']}s." if saved.get('seconds') is not None else "Loaded saved analysis."
+    st.caption(timing+" Source quotes are checked automatically; review their meaning yourself.")
     st.download_button("Download analysis JSON", json.dumps(analysis, indent=2),
                        file_name="job-analysis.json", mime="application/json")
-    render_match(saved)
-    render_estimation(saved)
-else:
-    st.markdown('<div class="empty"><div class="empty-icon">◎</div><strong>Your opportunity brief will appear here</strong>'
-                '<p>Analyze the description to explore requirements, evidence, and open questions.</p></div>', unsafe_allow_html=True)
+    st.divider()
+    if "matching" in result:
+        st.button("View my fit", type="primary", on_click=go_to, args=("Matching",))
+    else:
+        st.caption("Next: compare this scope with your approved CV and reviewed projects. Your evidence index must be up to date.")
+        if st.button("Check my fit", type="primary"):
+            try:
+                with st.spinner("Retrieving profile evidence and reviewing your fit…"):
+                    workspace = active_workspace()
+                    _, revision = load_profile(workspace)
+                    evidence = retrieve(workspace, analysis, revision)
+                    matched = match_requirements(model_settings(), analysis, evidence)
+                    completed = {**result, "retrieval": evidence, "matching": matched}
+                    # A failed generation or save leaves the accepted analysis intact.
+                    run_id = persist_match(workspace, saved["job"], completed, revision)
+                saved.update(result=completed, workspace=workspace, profile_revision=revision, run_id=run_id)
+                go_to("Matching")
+                st.rerun()
+            except (ValueError, ProviderError, OSError) as exc:
+                st.error(str(exc))
 
-st.markdown('<div class="footer">FREELANCE AI &nbsp; · &nbsp; Built for thoughtful applications. &nbsp; Your judgment stays in control.</div>', unsafe_allow_html=True)
+
+def render_workspace(saved):
+    result = saved["result"]
+    has_match = "matching" in result
+    stage = st.session_state.get("opportunity_stage", "Analysis")
+    if stage not in {"Analysis", "Matching", "Estimation"} or (stage != "Analysis" and not has_match):
+        stage = "Analysis"
+        go_to(stage)
+    st.title(result["analysis"]["title"])
+    st.caption("Your opportunity workspace · Review each stage, then decide what comes next.")
+    if saved.get('stale'):
+        st.warning('This saved workflow uses an earlier profile or job version. Start a new analysis before estimating delivery.')
+    cols = st.columns(4)
+    for col, name, enabled in zip(cols, ["Analysis", "Matching", "Estimation", "Proposal"],
+                                   [True, has_match, has_match, False]):
+        with col:
+            st.button(name, key="stage_" + name, disabled=not enabled,
+                      type="primary" if name == stage else "secondary", use_container_width=True,
+                      on_click=go_to, args=(name,))
+            if name == "Analysis":
+                status = "Complete"
+            elif name == "Matching":
+                status = "Complete" if has_match else "Review analysis first"
+            elif name == "Estimation":
+                status = "Complete" if "estimation" in result else "Ready to plan" if has_match else "Complete matching first"
+            else:
+                status = "Coming soon"
+            st.caption(status)
+    st.divider()
+    if stage == "Analysis":
+        render_analysis(saved)
+    elif stage == "Matching":
+        render_match(saved, compact=True)
+        st.button("Estimate this project", type="primary", on_click=go_to, args=("Estimation",))
+        st.button("Back to analysis", on_click=go_to, args=("Analysis",))
+    else:
+        render_estimation(saved)
+        st.divider()
+        st.button("Create proposal", disabled=True, help="Proposal generation is coming soon.")
+        st.caption("Your estimate stays available when you return to analysis or matching.")
+        st.button("Back to matching", on_click=go_to, args=("Matching",))
+    st.divider()
+    st.button("Edit job description", on_click=go_to, args=("Intake",))
+
+
+def render_application(principal):
+    pending=st.session_state.pop('pending_run',None)
+    if pending:
+        try:
+            st.session_state.analysis_result=load_run(principal.workspace_id,pending)
+            st.session_state.opportunity_stage='Analysis'
+            st.session_state.workspace_page='Opportunity workspace'
+        except (ValueError,OSError) as exc:
+            st.error(str(exc))
+    with st.sidebar:
+        st.markdown('<div class="brand"><span class="brand-icon">f.</span>Freelance AI</div>'
+                    '<div class="eyebrow">Workspace</div>', unsafe_allow_html=True)
+        page = st.selectbox("Open page", ["Opportunity workspace", "My profile", "Saved opportunities"], key="workspace_page")
+        st.caption(f"Signed in as {principal.username}")
+        if st.button("Sign out"):
+            logout()
+        st.caption("One opportunity. A clear path from scope to delivery.")
+        st.divider()
+        st.markdown('<div class="eyebrow">Coming next</div>'
+                    '<div class="roadmap">Proposals <small>PLANNED</small></div>'
+                    '<div class="roadmap">Applications <small>PLANNED</small></div>', unsafe_allow_html=True)
+
+    if page == "My profile":
+        render_profile(principal.workspace_id)
+        st.stop()
+    if page == 'Saved opportunities':
+        st.title('Pick up where you left off.')
+        st.caption('Completed matching workflows and their saved estimate revisions belong to your account. Opening a result does not rerun any models.')
+        try:
+            runs=list_runs(principal.workspace_id)
+            if not runs:
+                st.info('No saved opportunities yet. Analyze a job and complete matching to save your first workflow.')
+            else:
+                labels={r['id']:r['title']+' · '+r['created_at'].strftime('%Y-%m-%d %H:%M UTC')+' · '+r['status'] for r in runs}
+                chosen=st.selectbox('Saved opportunity',[r['id'] for r in runs],format_func=lambda value:labels[value])
+                if st.button('Open workflow',type='primary'):
+                    st.session_state.pending_run=chosen
+                    st.rerun()
+        except (ValueError,OSError) as exc:
+            st.error(str(exc))
+        st.stop()
+    st.markdown('<div class="topline"><span>WORKSPACE &nbsp; / &nbsp; OPPORTUNITY</span>'
+                '<span class="pill">YOUR WORKSPACE</span></div>', unsafe_allow_html=True)
+    saved = st.session_state.get("analysis_result")
+    if saved and (saved.get("origin") != "live_service" or saved.get("workspace") != principal.workspace_id):
+        st.session_state.pop("analysis_result",None)
+        st.session_state.pop("opportunity_stage",None)
+        saved = None
+    if not saved or st.session_state.get("opportunity_stage") == "Intake":
+        render_intake(saved)
+    else:
+        render_workspace(saved)
+    st.markdown('<div class="footer">FREELANCE AI &nbsp; · &nbsp; Your judgment stays in control.</div>', unsafe_allow_html=True)
+
+
+st.set_page_config(page_title="Freelance AI | Opportunity workspace", page_icon="🔎", layout="wide")
+styles()
+principal = require_login()
+with account_scope(principal):
+    render_application(principal)
