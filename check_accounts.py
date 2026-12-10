@@ -9,6 +9,7 @@ from assistant_core.access import account_scope,AccessDenied
 from assistant_core.profile import Profile,load_profile,save_profile
 from assistant_core.rag import build_index,retrieve
 from assistant_core.runs import persist_match,save_estimation,list_runs,load_run
+from assistant_core.estimation import EstimatePlan,EstimateInputs,calculate
 from manage_accounts import claim_legacy_profile
 
 
@@ -74,7 +75,12 @@ def main():
                         rejected('cannot_retrieve_other_vectors',lambda:retrieve(b.workspace_id,analysis,2))
                         result={'analysis':analysis,'retrieval':evidence,'matching':{'score':100,'requirements':[]}}
                         run=persist_match(a.workspace_id,'Use Python to build a synthetic test API.',result,revision)
-                        estimate={'contract_version':'delivery-estimate-v2','plan':{'tasks':[]},'internal_notes':{'marker':'OWNER_A_ONLY'}}
+                        plan=EstimatePlan(tasks=[{'title':'Synthetic API','description':'Isolated fixture only',
+                            'requirement_indices':[0],'hours_min':1,'hours_max':2,'assumptions':[],
+                            'deliverables':['Synthetic API output']}],assumptions=['Test scope'],risks=[],questions=[],exclusions=[],suggested_tools=[])
+                        inputs=EstimateInputs(weekly_hours=10,contingency_percent=20)
+                        estimate={'contract_version':'delivery-estimate-v2','plan':plan.model_dump(),
+                            'inputs':inputs.model_dump(),'calculation':calculate(plan,inputs),'internal_notes':{'marker':'OWNER_A_ONLY'}}
                         save_estimation(a.workspace_id,run,estimate)
                         check('owner_lists_saved_work',any(r['id']==run for r in list_runs(a.workspace_id)))
                         restored=load_run(a.workspace_id,run)

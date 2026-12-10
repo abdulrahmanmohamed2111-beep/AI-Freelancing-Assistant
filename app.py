@@ -11,12 +11,16 @@ from assistant_core.rag import retrieve
 from assistant_core.matching import match_requirements
 from assistant_core.runs import persist_match, list_runs, load_run
 from assistant_core.access import active_workspace, account_scope
+from assistant_core.requirement_units import UNITS_VERSION
+from assistant_core.priorities import suggest_priorities,automatic_priorities,attach_priority_decisions
 from auth_ui import require_login, logout
 from cv_page import model_settings
 from ui import evidence_card, styles, delivery_structure
 from profile_page import render_profile
 from rag_ui import render_match
 from estimate_ui import render_estimation
+from proposal_ui import render_proposal
+from resume_ui import restore_progress,remember_progress
 
 
 def go_to(stage):
@@ -41,6 +45,8 @@ def render_intake(saved):
                 with st.spinner("Understanding the scope and checking source quotes…"):
                     started = time.perf_counter()
                     result = build_graph(partial(generate, model_settings())).invoke({"job_text": job})
+                    if not result['error']:
+                        result['analysis']['priority_review']=suggest_priorities(model_settings(),result['analysis'],job)
                 if result["error"]:
                     st.error("We couldn't produce a reliable analysis. Please try again or review the job description.")
                 else:
@@ -59,7 +65,7 @@ def render_intake(saved):
                     '<p><strong>Analysis</strong><br>Understand the deliverables and open questions.</p>'
                     '<p><strong>Matching</strong><br>Compare requirements with your profile evidence.</p>'
                     '<p><strong>Estimation</strong><br>Plan tasks, effort and project pricing.</p>'
-                    '<p><strong>Proposal · Coming soon</strong><br>Prepare your technical and financial offer.</p></div>',
+                    '<p><strong>Proposal</strong><br>Prepare, edit and export your technical and financial offer.</p></div>',
                     unsafe_allow_html=True)
 
 
@@ -68,6 +74,20 @@ def render_analysis(saved):
     analysis = result["analysis"]
     st.subheader("Understand the scope")
     st.write(analysis["summary"])
+    review=analysis.get('priority_review') or {}
+    complexity=review.get('complexity') if review.get('status')=='ready' else None
+    if complexity:
+        st.subheader('Project complexity · '+complexity['level'].title())
+        st.write(complexity['reason'])
+        st.caption('Provisional scope assessment, independent of your profile, matching score, delivery time and price.')
+        with st.expander('Why this complexity?'):
+            for factor in complexity['factors']:
+                st.write(factor['explanation'])
+                st.text('Source: '+factor['evidence_quote'])
+            for unknown in complexity.get('unknowns',[]):
+                st.write('To clarify: '+unknown)
+    else:
+        st.caption('Project complexity is not available for this analysis. Analyze again to refresh the scope assessment.')
     explicit = sum(r["kind"] == "explicit" for r in analysis["requirements"])
     cols = st.columns(3)
     cols[0].metric("Budget stated", analysis["budget"] or "Not specified")
@@ -103,6 +123,8 @@ def render_analysis(saved):
             for requirement in items:
                 if requirement.get("category") == "constraint":
                     st.caption("Scope / constraint · excluded from experience matching")
+                elif requirement.get('assessment_role') in {'handover','delivery_term'}:
+                    st.caption('Delivery condition · included in planning, not experience-scored')
                 evidence_card(requirement["description"], requirement["evidence_quote"])
     with tabs[2]:
         st.subheader("Requested tasks")
@@ -122,13 +144,25 @@ def render_analysis(saved):
         st.button("View my fit", type="primary", on_click=go_to, args=("Matching",))
     else:
         st.caption("Next: compare this scope with your approved CV and reviewed projects. Your evidence index must be up to date.")
-        if st.button("Check my fit", type="primary"):
+        current_units=analysis.get('normalization_version')==UNITS_VERSION
+        priorities=automatic_priorities(analysis)
+        if not current_units:
+            st.info('Analysis rules have changed. Edit the job description and analyze again before creating a new matching assessment. Your saved results are unchanged.')
+        elif review.get('status')=='unavailable':
+            st.info('The scope assessment is temporarily incomplete. Matching can continue with equal requirement weights; review the job conditions before committing.')
+            if st.button('Retry scope assessment'):
+                with st.spinner('Assessing project scope…'):
+                    analysis['priority_review']=suggest_priorities(model_settings(),analysis,saved['job'])
+                st.rerun()
+        clicked=st.button("Check my fit", type="primary",disabled=not current_units)
+        if clicked and current_units:
             try:
                 with st.spinner("Retrieving profile evidence and reviewing your fit…"):
                     workspace = active_workspace()
                     _, revision = load_profile(workspace)
                     evidence = retrieve(workspace, analysis, revision)
-                    matched = match_requirements(model_settings(), analysis, evidence)
+                    matched = match_requirements(model_settings(), analysis, evidence,priorities=priorities)
+                    matched = attach_priority_decisions(matched,analysis,priorities)
                     completed = {**result, "retrieval": evidence, "matching": matched}
                     # A failed generation or save leaves the accepted analysis intact.
                     run_id = persist_match(workspace, saved["job"], completed, revision)
@@ -143,7 +177,7 @@ def render_workspace(saved):
     result = saved["result"]
     has_match = "matching" in result
     stage = st.session_state.get("opportunity_stage", "Analysis")
-    if stage not in {"Analysis", "Matching", "Estimation"} or (stage != "Analysis" and not has_match):
+    if stage not in {"Analysis", "Matching", "Estimation", "Proposal"} or (stage != "Analysis" and not has_match) or (stage=='Proposal' and not result.get('estimation')):
         stage = "Analysis"
         go_to(stage)
     st.title(result["analysis"]["title"])
@@ -152,7 +186,7 @@ def render_workspace(saved):
         st.warning('This saved workflow uses an earlier profile or job version. Start a new analysis before estimating delivery.')
     cols = st.columns(4)
     for col, name, enabled in zip(cols, ["Analysis", "Matching", "Estimation", "Proposal"],
-                                   [True, has_match, has_match, False]):
+                                   [True, has_match, has_match, bool(result.get('estimation'))]):
         with col:
             st.button(name, key="stage_" + name, disabled=not enabled,
                       type="primary" if name == stage else "secondary", use_container_width=True,
@@ -164,7 +198,7 @@ def render_workspace(saved):
             elif name == "Estimation":
                 status = "Complete" if "estimation" in result else "Ready to plan" if has_match else "Complete matching first"
             else:
-                status = "Coming soon"
+                status = "Saved" if result.get('proposal') else "Ready to draft" if result.get('estimation') else "Save estimate first"
             st.caption(status)
     st.divider()
     if stage == "Analysis":
@@ -173,10 +207,13 @@ def render_workspace(saved):
         render_match(saved, compact=True)
         st.button("Estimate this project", type="primary", on_click=go_to, args=("Estimation",))
         st.button("Back to analysis", on_click=go_to, args=("Analysis",))
+    elif stage=='Proposal':
+        render_proposal(saved)
+        st.button('Back to estimation',on_click=go_to,args=('Estimation',))
     else:
         render_estimation(saved)
         st.divider()
-        st.button("Create proposal", disabled=True, help="Proposal generation is coming soon.")
+        st.button("Create proposal", disabled=not bool(result.get('estimation')),on_click=go_to,args=('Proposal',))
         st.caption("Your estimate stays available when you return to analysis or matching.")
         st.button("Back to matching", on_click=go_to, args=("Matching",))
     st.divider()
@@ -202,13 +239,15 @@ def render_application(principal):
         st.caption("One opportunity. A clear path from scope to delivery.")
         st.divider()
         st.markdown('<div class="eyebrow">Coming next</div>'
-                    '<div class="roadmap">Proposals <small>PLANNED</small></div>'
+                    '<div class="roadmap">Proposals <small>AVAILABLE</small></div>'
                     '<div class="roadmap">Applications <small>PLANNED</small></div>', unsafe_allow_html=True)
 
     if page == "My profile":
+        remember_progress(principal)
         render_profile(principal.workspace_id)
         st.stop()
     if page == 'Saved opportunities':
+        remember_progress(principal)
         st.title('Pick up where you left off.')
         st.caption('Completed matching workflows and their saved estimate revisions belong to your account. Opening a result does not rerun any models.')
         try:
@@ -242,4 +281,8 @@ st.set_page_config(page_title="Freelance AI | Opportunity workspace", page_icon=
 styles()
 principal = require_login()
 with account_scope(principal):
-    render_application(principal)
+    restore_progress(principal)
+    try:
+        render_application(principal)
+    finally:
+        remember_progress(principal)

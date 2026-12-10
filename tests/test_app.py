@@ -19,6 +19,10 @@ class AppTests(unittest.TestCase):
         login=patch('auth_ui.require_login',return_value=Principal('test-owner','tester','personal'))
         login.start()
         self.addCleanup(login.stop)
+        priorities=patch('assistant_core.priorities.suggest_priorities',return_value={
+            'version':'test','status':'unavailable','requirements':[]})
+        priorities.start()
+        self.addCleanup(priorities.stop)
 
     def settings(self):
         return Settings('compatible_api','https://example.com/v1','api-test','remote-test-secret',

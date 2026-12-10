@@ -2,7 +2,7 @@ import json
 import streamlit as st
 from pydantic import ValidationError
 
-from assistant_core.estimation import EstimatePlan, EstimateInputs, build_estimation_graph, calculate, validate_plan
+from assistant_core.estimation import EstimatePlan, EstimateInputs, build_estimation_graph, calculate, validate_plan,ESTIMATOR_VERSION,EFFORT_BASIS
 from assistant_core.profile import load_profile
 from assistant_core.providers import ProviderError
 from assistant_core.runs import save_estimation
@@ -60,9 +60,18 @@ def render_estimation(saved):
     estimate = result.get("estimation")
     if not estimate:
         return
-    calc = estimate["calculation"]
+    try:
+        plan=EstimatePlan.model_validate(estimate['plan'])
+        calc=calculate(plan,EstimateInputs.model_validate(estimate['inputs']))
+    except ValueError:
+        st.error('This saved estimate needs review. Generate a new estimate before continuing.')
+        return
     if estimate.get("contract_version") != "delivery-estimate-v2":
         st.info("This estimate uses earlier planning rules. Review its tasks and remove any personal learning allowance before using it for a client proposal.")
+    elif estimate.get('estimator',{}).get('rules_version')!=ESTIMATOR_VERSION:
+        st.info('This saved estimate predates the current effort-calibration rules. Generate a new estimate to apply them; its saved hours are unchanged by viewing this page.')
+    if estimate.get('estimator',{}).get('scope_review')=='not_rerun_after_edit':
+        st.caption('This revision was edited after automatic scope review. Review the changed work and assumptions before quoting.')
     cols = st.columns(3)
     cols[0].metric("Effort including contingency",f"{calc['total_hours']['min']:g}–{calc['total_hours']['max']:g} h")
     weeks = calc["calendar_weeks"]
@@ -73,12 +82,34 @@ def render_estimation(saved):
     st.caption(calc["method"])
     st.write("Client budget:",result["analysis"]["budget"] or "Not stated"," · Client deadline:",result["analysis"]["deadline"] or "Not stated")
     st.caption("Client constraints are shown for comparison; the estimate is not automatically forced to fit them.")
-    plan = EstimatePlan.model_validate(estimate["plan"])
     st.subheader("Delivery plan")
-    st.dataframe([{"Task":task.title,"Base effort":f"{task.hours_min:g}–{task.hours_max:g} h",
-                   "Depends on":", ".join(str(i+1) for i in task.depends_on_task_indices) or "None",
-                   "Deliverables":"; ".join(task.deliverables)}
-                  for task in plan.tasks],hide_index=True,width="stretch")
+    rows=[]
+    for task,amounts in zip(plan.tasks,calc['task_breakdown']):
+        total=amounts['total_hours']
+        row={'Task':task.title,'Base effort':f'{task.hours_min:g}–{task.hours_max:g} h',
+             'With contingency':f"{total['min']:g}–{total['max']:g} h"}
+        if amounts['cost_usd']:
+            row['Indicative cost (USD)']=f"${amounts['cost_usd']['min']:,.2f}–${amounts['cost_usd']['max']:,.2f}"
+        row.update({'Depends on':', '.join(str(i+1) for i in task.depends_on_task_indices) or 'None',
+                    'Deliverables':'; '.join(task.deliverables)})
+        rows.append(row)
+    st.dataframe(rows,hide_index=True,width='stretch')
+    st.caption('Shown calculations are recomputed from the saved task ranges and project settings. No saved revision is changed by viewing this page.')
+    with st.expander('Why these effort ranges?'):
+        st.caption('Focused delivery by a developer proficient in the required tools. Base effort excludes the separately selected contingency.')
+        for index,task in enumerate(plan.tasks):
+            st.markdown(f'**{index+1}. {task.title}**')
+            st.write('Lower bound: '+(task.hours_min_basis or 'Not recorded in this saved estimate.'))
+            st.write('Upper bound: '+(task.hours_max_basis or 'Not recorded in this saved estimate.'))
+    review=estimate.get('scope_review',{})
+    if review.get('issues') and estimate.get('origin')!='user_edited':
+        with st.expander('Planning review notes'):
+            st.caption('Automated scope suggestions, not confirmed defects or a productivity benchmark. Check them against the agreed job scope.')
+            for issue in review['issues']:
+                tasks_label=', '.join(str(i+1) for i in issue['task_indices'])
+                st.write('Tasks '+tasks_label+' · '+issue['explanation'])
+    if calc['cost_usd']:
+        st.caption('Task prices include the selected contingency and are rounded individually. The project total is calculated from unrounded effort.')
     with st.expander("Review and edit the saved estimate",expanded=False):
         with st.form(f"estimate_edit_{run_id}_{saved['estimate_revision']}"):
             tasks = []
@@ -87,13 +118,16 @@ def render_estimation(saved):
                 title = st.text_input("Task title",task.title,key=f"{run_id}_{index}_title_{saved['estimate_revision']}",max_chars=160)
                 description = st.text_area("Task scope",task.description,key=f"{run_id}_{index}_scope_{saved['estimate_revision']}",max_chars=2000)
                 low,high = st.columns(2)
-                minimum = low.number_input("Base hours — minimum",0.25,10000.0,value=float(task.hours_min),step=0.25,key=f"{run_id}_{index}_min_{saved['estimate_revision']}")
-                maximum = high.number_input("Base hours — maximum",0.25,10000.0,value=float(task.hours_max),step=0.25,key=f"{run_id}_{index}_max_{saved['estimate_revision']}")
+                minimum = low.number_input("Base hours — minimum",0.01,10000.0,value=float(task.hours_min),step=0.05,key=f"{run_id}_{index}_min_{saved['estimate_revision']}")
+                maximum = high.number_input("Base hours — maximum",0.01,10000.0,value=float(task.hours_max),step=0.05,key=f"{run_id}_{index}_max_{saved['estimate_revision']}")
+                min_basis=st.text_area('Lower-bound work and conditions',task.hours_min_basis,key=f"{run_id}_{index}_low_basis_{saved['estimate_revision']}",max_chars=1200)
+                max_basis=st.text_area('Upper-bound work and conditions',task.hours_max_basis,key=f"{run_id}_{index}_high_basis_{saved['estimate_revision']}",max_chars=1200)
                 assumptions = st.text_area("Task assumptions (one per line)","\n".join(task.assumptions),key=f"{run_id}_{index}_assumptions_{saved['estimate_revision']}")
                 deliverables = st.text_area("Task deliverables (one per line)","\n".join(task.deliverables),key=f"{run_id}_{index}_deliverables_{saved['estimate_revision']}")
                 st.caption("Depends on task numbers: "+(", ".join(str(i+1) for i in task.depends_on_task_indices) or "None"))
                 st.caption("Capability requirement indices: "+", ".join(map(str,task.requirement_indices)))
-                tasks.append({**task.model_dump(),"title":title,"description":description,"hours_min":minimum,"hours_max":maximum,"assumptions":lines(assumptions),"deliverables":lines(deliverables)})
+                tasks.append({**task.model_dump(),"title":title,"description":description,"hours_min":minimum,"hours_max":maximum,
+                              'hours_min_basis':min_basis,'hours_max_basis':max_basis,"assumptions":lines(assumptions),"deliverables":lines(deliverables)})
             assumptions = st.text_area("Overall assumptions (one per line)","\n".join(plan.assumptions))
             risks = st.text_area("Project delivery risks (one per line)","\n".join(plan.risks))
             questions = st.text_area("Questions to resolve (one per line)","\n".join(plan.questions))
@@ -112,10 +146,13 @@ def render_estimation(saved):
             try:
                 changed = EstimatePlan(tasks=tasks,assumptions=lines(assumptions),risks=lines(risks),
                                        questions=lines(questions),exclusions=lines(exclusions),suggested_tools=lines(tools))
-                validate_plan(changed,result["analysis"],require_deliverables=True)
+                validate_plan(changed,result["analysis"],require_deliverables=True,
+                              require_rationale=estimate.get('estimator',{}).get('effort_basis')==EFFORT_BASIS)
                 changed_inputs = EstimateInputs(weekly_hours=edit_weekly,contingency_percent=edit_contingency,
                                                  project_hourly_rate_usd=edit_rate if edit_price else None)
                 updated = {"contract_version":"delivery-estimate-v2","plan":changed.model_dump(),"inputs":changed_inputs.model_dump(),
+                           "estimator":({**estimate.get('estimator',{}),'scope_review':'not_rerun_after_edit'}
+                                        if estimate.get('estimator',{}).get('scope_review') else estimate.get('estimator',{})),
                            "internal_notes":estimate.get("internal_notes",{}),
                            "calculation":calculate(changed,changed_inputs),"origin":"user_edited"}
                 new_revision = save_estimation(saved["workspace"],run_id,updated,saved["estimate_revision"])
@@ -126,5 +163,5 @@ def render_estimation(saved):
                 st.error("Check task titles, positive hours, min ≤ max, and at least one overall assumption.")
             except (ValueError,OSError) as exc:
                 st.error(str(exc))
-    st.download_button("Download estimate JSON",json.dumps({"run_id":run_id,"revision":saved["estimate_revision"],**estimate},indent=2),
+    st.download_button("Download estimate JSON",json.dumps({"run_id":run_id,"revision":saved["estimate_revision"],**estimate,'calculation':calc},indent=2),
                        file_name="project-estimate.json",mime="application/json")

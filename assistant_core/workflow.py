@@ -3,6 +3,7 @@ from typing import Callable, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from assistant_core.schemas import validate_analysis
+from assistant_core.providers import ModelOutputError
 
 
 class AnalysisState(TypedDict, total=False):
@@ -27,7 +28,11 @@ def build_graph(generate: Callable[[str, str], str], *, retrieve=None, match=Non
         feedback = ("Your previous result failed schema or quote validation. Return a complete "
                     "JSON object matching the schema and use exact quotes from the job."
                     if state.get("error") else "")
-        return {"raw_output": generate(state["job_text"], feedback),
+        try:
+            raw = generate(state["job_text"], feedback)
+        except ModelOutputError:
+            raw = ''  # The ordinary schema-failure path retries once.
+        return {"raw_output": raw,
                 "attempts": state["attempts"] + 1}
 
     def verify(state: AnalysisState):

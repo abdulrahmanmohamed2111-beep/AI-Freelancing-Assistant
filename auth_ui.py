@@ -1,6 +1,7 @@
 """Authentication gate. Passwords never enter application/profile state or logs."""
 import streamlit as st
 from assistant_core import auth
+from browser_session import read_token,sync_cookie
 
 
 def clear_session(token=None):
@@ -12,6 +13,8 @@ def clear_session(token=None):
 
 def require_login():
     token=st.session_state.get('auth_token')
+    if not token and not st.session_state.get('_clear_auth_cookie'):
+        token=read_token()
     try:
         if not auth.accounts_ready():
             st.title('Your freelance workspace')
@@ -26,10 +29,16 @@ def require_login():
         if previous != principal.account_id:
             clear_session(token)
             st.session_state['_account_binding']=principal.account_id
+        st.session_state.auth_token=token
+        persistence=sync_cookie(token)
+        if persistence.get('saved') is False:
+            st.warning('Your browser blocked the sign-in cookie. Enable cookies for this site to stay signed in after refreshing.')
         return principal
     if token:
         clear_session()
+        st.session_state['_clear_auth_cookie']=True
         st.info('Your session has ended. Please sign in again.')
+    sync_cookie(clear=bool(st.session_state.get('_clear_auth_cookie')))
     st.title('Your work. Your workspace.')
     st.write('Sign in to manage your profile, assess opportunities and plan delivery.')
     notice=st.session_state.pop('auth_notice',None)
@@ -76,6 +85,7 @@ def logout():
         notice='Signed out locally. The account service is unavailable; please try signing in again later.'
     finally:
         clear_session()
+        st.session_state['_clear_auth_cookie']=True
     if notice:
         st.session_state.auth_notice=notice
     st.rerun()

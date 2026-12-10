@@ -50,19 +50,55 @@ def render_match(saved, *, compact=False):
         st.info("This saved result predates the additional evidence review. Analyze again to refresh it.")
     elif match["grounding_review"].get("rubric_version") != RUBRIC_VERSION:
         st.info("Assessment rules have changed. Analyze again to apply the current evidence checks.")
-    st.metric("Evidence coverage", f"{match['score']}%" if match["score"] is not None else "Not assessable")
-    st.caption(match["rubric"])
-    st.caption("Missing means the profile does not provide evidence for a requirement; it does not prove inability.")
+    modern=bool(match.get('scoring'))
+    if modern:
+        direct,related=st.columns(2)
+        direct.metric('Direct evidence coverage',f"{match['score']}%" if match['score'] is not None else 'Not assessable')
+        related.metric('Including transferable evidence',f"{match['related_coverage_score']}%" if match['related_coverage_score'] is not None else 'Not assessable')
+        st.caption('The second score includes related work or explicitly self-reported related knowledge at half credit. A listed skill is not proof of project delivery. These are scoring conventions, not measured readiness or skill-test results.')
+    else:
+        st.metric("Evidence coverage", f"{match['score']}%" if match["score"] is not None else "Not assessable")
+    if modern:
+        with st.expander('How coverage is calculated'):
+            st.caption('Requirements are weighted by their importance in the project. Evidence judgments remain separate from importance. Direct evidence receives full credit, partial evidence half credit; the second score also counts transferable evidence at half credit. These conventions do not measure readiness or acceptance probability.')
+    else:
+        st.caption(match["rubric"])
+    st.caption("Not documented means no qualifying evidence was found in the retrieved profile excerpts; it does not prove inability. Transferable means related work or knowledge is evidenced, while requested work still needs confirmation.")
     st.info("Requirement coverage does not guarantee readiness or acceptance. A missing critical requirement may outweigh the overall score. Review gaps before estimating delivery or quoting.")
     sources = {c["chunk_id"]:c for item in result["retrieval"] for c in item["candidates"]}
     requirements = capability_requirements(result["analysis"])
+    conditions=[r for r in requirements if r.get('assessment_role','work') in {'handover','delivery_term'}]
+    if conditions:
+        with st.expander('Delivery conditions · included in planning'):
+            st.caption('These remain project obligations. They are not scored as past experience or reported as skill gaps.')
+            for condition in conditions:
+                st.write('• '+condition['description'])
+    bases={item['requirement_index']:item['basis'] for item in match.get('transfer_review',{}).get('related_bases',[])}
+    decisions={item['requirement_index']:item for item in match.get('priority_review',{}).get('decisions',[])}
+    if modern:
+        st.table([{'Requirement':requirements[item['requirement_index']]['description'],
+                       'Evidence':{'supported':'Direct','partial':'Partial direct','transferable':'Transferable','missing':'Not documented'}[item['status']]}
+                      for item in match['requirements']])
+        if match.get('essential_unverified'):
+            st.warning('One or more core requirements are not fully evidenced. Review their gaps individually; the overall score does not override them.')
+        if match.get('mandatory_unverified'):
+            st.warning('An explicit client gate is not fully evidenced. The overall score does not establish that this gate is met; confirm it before applying.')
     for item in match["requirements"]:
-        with st.expander(f"{item['status'].upper()} · {requirements[item['requirement_index']]['description']}",expanded=not compact):
+        label={'supported':'DIRECT','partial':'PARTIAL DIRECT','transferable':'TRANSFERABLE','missing':'NOT DOCUMENTED'}[item['status']] if modern else item['status'].upper()
+        with st.expander(f"{label} · {requirements[item['requirement_index']]['description']}",expanded=not compact):
+            decision=decisions.get(item['requirement_index'])
+            if decision and decision.get('suggestion',{}):
+                if decision['suggestion']['mandatory_quote']:
+                    st.write('Explicit client gate: '+decision['suggestion']['mandatory_quote'])
+            if bases.get(item['requirement_index'])=='self_reported':
+                st.caption('Self-reported knowledge · This comes from a listed skill, not demonstrated project delivery.')
             st.write(item["explanation"])
             for part in item.get("covered_parts", []):
                 st.write("Evidence supports: "+part)
             for gap in item["gaps"]:
                 st.write("Gap: "+gap)
+            for part in item.get('transferable_parts',[]):
+                st.write('Related evidence: '+part)
             for evidence in item["evidence"]:
                 source = sources[evidence["chunk_id"]]
                 st.caption(f"{source['metadata']['title']} · chunk {evidence['chunk_id']}")

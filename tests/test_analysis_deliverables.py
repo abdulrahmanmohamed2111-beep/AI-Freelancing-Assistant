@@ -11,14 +11,15 @@ from assistant_core.access import Principal
 
 
 class DeliverableTests(unittest.TestCase):
-    def test_deliverables_need_traceable_job_quotes_and_do_not_add_matching_requirements(self):
+    def test_verified_deliverable_and_source_recovery_do_not_duplicate_scope(self):
         raw=copy.deepcopy(SAMPLE_ANALYSIS)
         raw['deliverables']=[{'description':'Source code and setup documentation',
                              'evidence_quote':'Deliver the source code and setup documentation.'}]
         raw['suggested_files']=['main.py','tests/test_api.py','README.md']
         baseline=validate_analysis(json.dumps(SAMPLE_ANALYSIS),SAMPLE_JOB).model_dump()
         result=validate_analysis(json.dumps(raw),SAMPLE_JOB).model_dump()
-        self.assertEqual(capability_requirements(result),capability_requirements(baseline))
+        self.assertEqual(len(capability_requirements(result)),len(capability_requirements(baseline)))
+        self.assertEqual(result['requirements'][-1]['evidence_quote'],raw['deliverables'][0]['evidence_quote'])
         self.assertEqual(result['suggested_files'],raw['suggested_files'])
         raw['deliverables'][0]['evidence_quote']='Deploy the application to AWS.'
         with self.assertRaises(ValueError):

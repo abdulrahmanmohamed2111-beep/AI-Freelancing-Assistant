@@ -15,6 +15,7 @@ from assistant_core.providers import ProviderError
 from assistant_core.sample import SAMPLE_ANALYSIS, SAMPLE_JOB
 from assistant_core.estimation import EstimateInputs, calculate
 from test_estimation import plan
+from assistant_core.schemas import capability_requirements
 
 APP=str(Path(__file__).resolve().parents[1]/'app.py')
 
@@ -28,6 +29,12 @@ class OpportunityNavigationTests(unittest.TestCase):
         self.stack.enter_context(patch.dict(os.environ,{'FREELANCE_DATA_DIR':folder}))
         self.stack.enter_context(patch('cv_page.model_settings',return_value=None))
         self.gen=self.stack.enter_context(patch('assistant_core.providers.generate',return_value=json.dumps(SAMPLE_ANALYSIS)))
+        def suggestions(settings,analysis,job):
+            return {'version':'test','status':'ready','requirements':[
+                {'requirement_index':i,'level':'important','basis':'inferred',
+                 'reason':'Material to the requested delivery.','evidence_quote':r['evidence_quote'],
+                 'mandatory_quote':''} for i,r in enumerate(capability_requirements(analysis))]}
+        self.prioritize=self.stack.enter_context(patch('assistant_core.priorities.suggest_priorities',side_effect=suggestions))
         for name in ['assistant_core.profile.load_profile','rag_ui.load_profile','estimate_ui.load_profile']:
             self.stack.enter_context(patch(name,return_value=(Profile(availability_hours_per_week=10),1)))
         self.retrieve=self.stack.enter_context(patch('assistant_core.rag.retrieve',return_value=[]))
@@ -66,6 +73,56 @@ class OpportunityNavigationTests(unittest.TestCase):
         self.assertEqual(self.retrieve.call_count,1)
         self.assertEqual(self.match.call_count,1)
         self.assertEqual(self.persist.call_count,1)
+
+    def test_analysis_weights_are_applied_automatically_without_user_controls(self):
+        app=self.analyzed()
+        self.assertFalse(any(c.key and c.key.startswith('match_priority_') for c in app.selectbox))
+        self.assertFalse(any(e.label=='Review matching priorities' for e in app.expander))
+        self.assertEqual(self.gen.call_count,1)
+        self.match.assert_not_called()
+        self.click(app,'Check my fit')
+        self.assertTrue(all(w==2 for w in self.match.call_args.kwargs['priorities'].values()))
+        self.assertEqual(self.prioritize.call_count,1)
+        decision=app.session_state['analysis_result']['result']['matching']['priority_review']['decisions'][0]
+        self.assertFalse(decision['user_changed'])
+        self.assertEqual(decision['selection_mode'],'automatic')
+
+    def test_unavailable_assessment_preserves_analysis_without_manual_weight_controls(self):
+        self.prioritize.side_effect=None
+        self.prioritize.return_value={'version':'test','status':'unavailable','requirements':[]}
+        app=self.analyzed()
+        self.assertFalse(any(c.key and c.key.startswith('match_priority_') for c in app.selectbox))
+        self.assertTrue(any('temporarily incomplete' in str(c.value) for c in app.info))
+        self.click(app,'Check my fit')
+        self.assertTrue(all(v==1 for v in self.match.call_args.kwargs['priorities'].values()))
+
+    def test_complexity_is_visible_and_independent_of_matching(self):
+        self.prioritize.side_effect=None
+        self.prioritize.return_value={'version':'test','status':'ready','requirements':[],
+            'complexity':{'level':'simple','reason':'Narrow local API scope.',
+                          'factors':[{'explanation':'Small scope.','evidence_quote':'REST API'}],
+                          'unknowns':['Authentication scope']}}
+        app=self.analyzed()
+        self.assertTrue(any(x.value=='Project complexity · Simple' for x in app.subheader))
+        self.match.assert_not_called()
+
+    def test_retry_scope_preserves_analysis_and_does_not_repeat_job_analysis(self):
+        self.prioritize.side_effect=None
+        self.prioritize.return_value={'version':'test','status':'unavailable','requirements':[]}
+        app=self.analyzed()
+        before=copy.deepcopy(app.session_state['analysis_result']['result']['analysis'])
+        self.prioritize.return_value={'version':'test','status':'ready','requirements':[],
+            'complexity':{'level':'simple','reason':'Small scope.',
+                          'factors':[{'explanation':'API work.','evidence_quote':'REST API'}],'unknowns':[]}}
+        self.click(app,'Retry scope assessment')
+        after=app.session_state['analysis_result']['result']['analysis']
+        self.assertEqual(after['requirements'],before['requirements'])
+        self.assertEqual(after['summary'],before['summary'])
+        self.assertEqual(self.gen.call_count,1)
+        self.match.assert_not_called()
+        self.persist.assert_not_called()
+        self.assertTrue(any(x.value=='Project complexity · Simple' for x in app.subheader))
+        self.assertFalse(any(b.label=='Retry scope assessment' for b in app.button))
 
     def test_failed_matching_or_save_preserves_analysis_and_can_retry(self):
         for failure in ['model','save']:

@@ -5,6 +5,34 @@ English UI and proposals; multiple freelance domains with a technical focus.
 
 ## Current milestone
 
+Estimation now requires a concrete explanation for each task's lower and upper
+effort bounds, using proficient-developer delivery with minimal scope and no hidden
+contingency or learning time. Fractional-hour tasks are supported. Exact duplicate
+deliverables are rejected in fresh plans; final verification must be explicit in
+the planned work. Per-task assumptions and range explanations make scope and time
+judgments reviewable; structural checks do not certify productivity or semantic completeness.
+Task-title prerequisites are resolved to canonical dependency indices by code.
+Saved legacy estimates remain readable, with an updated-rules
+notice. This is planning guidance, not measured productivity calibration.
+
+New matching results separate direct evidence from transferable knowledge/work,
+show both disclosed coverage calculations, and apply analysis importance automatically
+(1×/2×/3× internally). Analysis assigns source-linked importance after normalizing requirements,
+labels client-stated versus inferred importance, and separates explicit client
+gates from weights. No weight selectors or priority review step are exposed to users;
+the automatic decision and its source are retained for diagnosis. Missing gate evidence
+warns independently of the score. Unavailable analysis falls back to equal weights
+with an incomplete-scope notice. Analysis also shows provisional Simple/Moderate/Complex
+project complexity with source-linked factors and unknowns, separate from personal fit.
+Scope assessment selects numbered original source references instead of regenerating
+quotations; the server attaches the text and distinguishes inferred importance.
+An unavailable scope assessment can be retried without rerunning job analysis.
+A focused review checks unverified requirements for related
+evidence without upgrading direct proof. Conservative requirement normalization
+stabilizes supported English templates and audits recognized source sentences for omitted
+capabilities, including the opening Python/FastAPI requirement. Qualifications and unknown wording stay
+intact. Older saved runs retain their original units and scores. See `RAG_AR.md`.
+
 The opportunity workspace now shows one stage at a time: Analyze job opens
 Analysis; Check my fit runs retrieval/matching and opens Matching; Estimate this
 project opens Estimation. Completed-stage navigation reuses accepted session
@@ -158,3 +186,148 @@ checkpoints remain pending.
 - https://docs.langchain.com/oss/python/langgraph/graph-api
 - https://docs.ollama.com/api/chat
 - https://docs.streamlit.io/develop/api-reference/app-testing
+
+## Cross-domain validation update (2026-12-10)
+
+New analyses require an explicit capability/constraint category from either
+provider and select original job-clause references instead of rewriting quotes. Saved legacy analyses remain readable. Clear standalone English
+statements explicitly marking work as excluded/not required/out of scope are preserved from their original source clauses and excluded from
+experience scoring. Conditional/mixed wording and imperative negations still need semantic review;
+negative acceptance criteria are not automatically excluded.
+
+Matching and its evidence reviewer select IDs of supplied CV excerpts. Code
+resolves those IDs to original source text, then validates that each citation
+belongs to that requirement. Transfer review sends each source chunk once in a
+shared catalog, preserving per-requirement allow-lists and avoiding repeated CV
+text that can overflow local context. Existing canonical citations are still validated.
+Traceability does not establish that a claim follows from its citation.
+
+Effort instructions apply across freelance domains, require distinct task
+contributions and keep scope exclusions out of standalone billable work.
+Coverage repairs identify missing indices and ask for consolidation rather than
+extra tasks that duplicate existing work. Hours remain uncalibrated suggestions.
+
+Local development comparisons use frozen jobs/CV snapshots in temporary
+PostgreSQL tables with rollback. Their acceptance counts are not general model
+accuracy. API quality and independently reserved dashboard cases are separate
+checks. Raw CV snapshots and outputs stay under ignored data/evaluation/.
+
+Local generation keeps an 8k context for analysis/drafts and reserves a bounded
+16k context for evidence review and estimates. Local estimates may generate up
+to 8k output tokens to reduce incomplete structured replies. These settings
+consume more local memory; development verification uses Qwen3.5 4B Q4_K_M.
+Source-based semantic checks distinguish workflow automation from manual data
+analysis and require each part of compound claims to be evidenced. These checks
+are model instructions and reviews, not a guarantee of correct interpretation.
+
+## Source binding and requirement roles
+
+New scope factors select opaque requirement references. Code displays the
+selected requirement description and its original quote as one pair; model
+explanations cannot be attached to a different source index. Explicit importance
+and gate references use a separate source-reference namespace.
+
+New analyses distinguish actual work from handover, delivery conditions and scope
+constraints. Matching/RAG assess work only, with stable capability indices. Plans
+still cover substantive outputs, file delivery and revision/format obligations.
+Legacy results retain their previous interpretation until analyzed again.
+
+Clear English source clauses and omitted output clauses have conservative
+source-preserving recovery. Not-required scope lists keep their original wording;
+they are not rewritten into prohibitions. These checks do not establish general
+semantic accuracy, calibrated match percentages or accurate real-world hours.
+
+## Client proposals
+
+After saving an estimate, open Proposal. Review the client task copy, optionally
+select already-cited profile excerpts for the background, and review the suggested
+payment milestones. Milestones are the only current pricing workflow; there is no
+pricing-mode selector. Before a quote is set, stage names remain visible with
+amounts unset, and an unpriced technical draft can still be prepared. Matching
+scores never block this stage. No score, gap, CV dump or private estimate notes
+are sent to the proposal generator. Client copy is explicitly reviewed separately.
+
+The generator drafts the summary, approach, resources, specifications and next
+step. Code inserts the approved scope, time ranges, selected background excerpts,
+prices and user-defined terms. Edit the technical text, quoted amounts and payment
+terms in Review & export. Approve and save to download separate technical and
+financial Word/PDF documents. Financial export requires a positive project price;
+milestone amounts must sum exactly to it. No deposit or revision count is assumed.
+
+For a new priced estimate, setup suggests payment milestones from the delivery
+tasks and uses the midpoint of the recomputed cost range as an editable initial
+quote, clearly labeled in the UI. An unpriced estimate leaves the quote unset.
+Entering a quote distributes it in proportion to midpoint task effort, with exact
+cent rounding and a minimum cent per stage. These are editable payment suggestions,
+not agreed client terms. Changing the quote refreshes the suggested split; normal
+reruns retain table edits. An existing saved schedule takes precedence at its saved
+total. There is no additional model call or inferred deposit/payment date.
+
+Proposal versions are stored under the authenticated workspace/run and tied to
+source revisions. Upstream changes require a refreshed proposal, and export checks
+the latest saved approval and source revisions. Human approval is a review action,
+not proof that generated prose is accurate; the separate semantic Reviewer Agent
+is still pending. The current checks validate structure, citations, ownership,
+numeric consistency and known private-assessment phrases, not every possible claim.
+
+Deployment installs `python-docx` and `reportlab` from requirements.txt. An owner
+can optionally set `DOCUMENT_EXPORT_PYTHON` or ignored `data/document-runtime.json`
+with a trusted Python interpreter containing both packages. Only approved client
+text is sent to that isolated worker; no API credentials or raw profile data.
+This desktop uses the bundled document runtime because PyPI DNS was unavailable.
+
+Proposal exports keep the Timeline block together and render milestone amounts
+in native Word/PDF tables. PDF typography substitutes supported hyphens for
+Unicode nonbreaking hyphens unsupported by the bundled font; stored copy and
+Word retain the original text. Word layout still requires visual review in Word.
+
+New proposal specifications are inserted from approved requirements rather than
+generated as new commitments. Optional task outputs are highlighted before
+generation for explicit scope review. Generation instructions require future
+tense and client-supplied resources, not the freelancer's own tools; remaining
+free prose still needs review. Previously saved copy is not silently rewritten.
+For short schedules, new drafts show estimated effort and leave delivery dates
+to agreement unless a client-facing schedule is entered. Method-only payment
+terms such as PayPal explicitly leave payment timing pending; the application
+does not choose deposits, due dates or acceptance conditions for the user.
+
+New drafts choose a bounded specifications heading suited to the deliverable:
+Technical Specifications or Scope and Delivery Requirements. The heading is model
+selected; requirement text remains source-derived. Plain standalone revision
+allowances are routed to Revision Terms in both offers, preserving the stated
+count and distinguishing client feedback from correction of drafting errors.
+Explicitly entered revision terms take precedence. Ambiguous or compound clauses
+are retained rather than dropping work based on a keyword. Legacy saved copy is
+unchanged until a new draft is generated.
+
+## Future work: quotation and payment options
+
+Extend the current milestone workflow with separate controls for quotation status
+and payment structure: an explicit technical-only offer, a single project quote,
+and one payment or staged payments. A fixed total and milestone payments can
+coexist; the interface should represent them as separate decisions. These options
+are deferred for the current version. Existing fixed-price records remain readable;
+new priced proposals from the current interface use milestones.
+
+## Refresh and session recovery
+
+Apply database migrations (`database.migrate()` / the normal setup command) before
+running this version: migration 004 adds an allowlisted progress checkpoint to
+each revocable account session. An opaque session cookie restores authentication
+after browser reload within the existing 12-hour server expiry. Passwords are
+never stored in the browser, and cookies are never accepted without database
+validation of expiry, account status and ownership. Logout revokes the session
+and removes the cookie.
+
+Checkpoints restore the page, saved workflow and stage, or the accepted analysis
+before matching has created a saved run. Saved stages are read from PostgreSQL;
+refresh does not call agents again. The proposal's selected tab is tracked with
+Streamlit's native query-parameter binding (only its display label, no credential).
+Unsaved form edits and CV-upload drafts are not autosaved: explicitly save proposal,
+profile and estimate changes before reloading.
+
+The cookie bridge uses trusted static Streamlit v2 component JavaScript and opaque
+data, with SameSite=Strict and Secure on HTTPS. This is a JavaScript-managed cookie,
+not HttpOnly. Production hardening should move session issuance to an HttpOnly
+server endpoint or supported identity-provider flow. The current server-side
+session revocation/expiry and workspace checks remain mandatory.

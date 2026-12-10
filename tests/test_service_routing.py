@@ -78,8 +78,8 @@ class ServiceRoutingTests(unittest.TestCase):
     @patch('assistant_core.providers.httpx.post')
     def test_missing_primary_credentials_can_still_use_local(self,post):
         post.return_value=httpx.Response(200,request=httpx.Request('POST','http://127.0.0.1:11434'),
-                                        json={'message':{'content':'local'}})
+                                        json={'message':{'content':'{}'}})
         config=automatic_settings({}, {})
-        self.assertEqual(generate(config,'job'),'local')
+        self.assertEqual(generate(config,'job'),'{}')
         post.assert_called_once()
         self.assertIn('/api/chat',post.call_args.args[0])

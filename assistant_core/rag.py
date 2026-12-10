@@ -6,7 +6,7 @@ from psycopg.types.json import Jsonb
 
 from assistant_core import database, embeddings
 from assistant_core.profile import load_profile, validate_workspace
-from assistant_core.schemas import capability_requirements
+from assistant_core.schemas import experience_requirements
 
 
 def chunks(text, size=900, overlap=150):
@@ -88,8 +88,8 @@ def retrieve(workspace, analysis, revision, limit=3):
     """Retrieve candidates per explicit requirement; similarity is not evidence of fit."""
     validate_workspace(workspace)
     result = []
-    requirements = capability_requirements(analysis)
-    for index, requirement in enumerate(requirements):
+    requirements = experience_requirements(analysis)
+    for index, requirement in requirements.items():
         vector = embeddings.embed_query(requirement["description"])
         with database.connection() as db:
             status = db.execute("SELECT profile_revision,embedding_model FROM rag_indexes WHERE workspace_id=%s", (workspace,)).fetchone()

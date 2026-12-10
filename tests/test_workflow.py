@@ -27,7 +27,7 @@ class WorkflowTests(unittest.TestCase):
         result=build_graph(lambda *_:json.dumps(response)).invoke({'job_text':job})
         self.assertFalse(result['error'])
         capabilities=capability_requirements(result['analysis'])
-        self.assertEqual([r['description'] for r in capabilities],['Add products','List products'])
+        self.assertEqual([r['description'] for r in capabilities],['Create an endpoint to add products','Create an endpoint to list products'])
         self.assertEqual(result['analysis']['requirements'][2]['evidence_quote'],'Deployment is not included.')
 
     @patch("assistant_core.providers.httpx.post")
@@ -96,6 +96,9 @@ class WorkflowTests(unittest.TestCase):
         output = generate(Settings("ollama", "http://localhost:11434", "test-model", "remote-secret"), SAMPLE_JOB)
         self.assertEqual(json.loads(output), SAMPLE_ANALYSIS)
         self.assertIn("properties", post.call_args.kwargs["json"]["format"])
+        schema=post.call_args.kwargs['json']['format']
+        self.assertIn('category',schema['$defs']['GeneratedRequirement']['required'])
+        self.assertFalse(schema['$defs']['GeneratedRequirement']['additionalProperties'])
         self.assertFalse(post.call_args.kwargs["json"]["think"])
         self.assertEqual(post.call_args.kwargs["json"]["options"]["num_ctx"],8192)
         self.assertEqual(post.call_args.kwargs["json"]["options"]["num_predict"],4096)
@@ -107,6 +110,46 @@ class WorkflowTests(unittest.TestCase):
                                          json={"choices": [{"message": {"content": "{}"}}]})
         self.assertEqual(generate(Settings("compatible_api", "https://example.com/v1", "model", "secret"), SAMPLE_JOB), "{}")
         self.assertEqual(post.call_args.args[0], "https://example.com/v1/chat/completions")
+
+    @patch('assistant_core.providers.httpx.post')
+    def test_local_review_and_estimate_have_bounded_context_headroom(self, post):
+        post.return_value=httpx.Response(200,request=httpx.Request('POST','http://localhost'),json={'message':{'content':'{}'}})
+        for title, output_limit in [('GroundedAssessment',4096),('TransferReview',4096),('EstimatePlan',8192)]:
+            generate(Settings('ollama','http://127.0.0.1:11434','local'), 'source',
+                     output_schema={'title':title,'type':'object','properties':{}})
+            options=post.call_args.kwargs['json']['options']
+            self.assertEqual(options['num_ctx'],16384)
+            self.assertEqual(options['num_predict'],output_limit)
+
+    @patch('assistant_core.providers.httpx.post')
+    def test_native_api_matching_keeps_schema_without_duplicating_it_in_prompt(self, post):
+        from assistant_core.matching import MatchDraft
+        post.return_value=httpx.Response(200,request=httpx.Request('POST','https://api.groq.com'),json={'choices':[{'message':{'content':'{}'}}]})
+        generate(Settings('compatible_api','https://api.groq.com/openai/v1','openai/gpt-oss-20b','secret'),
+            'source',output_schema=MatchDraft.model_json_schema(),system_prompt='Evidence rules')
+        body=post.call_args.kwargs['json']
+        self.assertEqual(body['response_format']['type'],'json_schema')
+        self.assertEqual(body['messages'][0]['content'],'Evidence rules')
+
+    @patch('assistant_core.providers.httpx.post')
+    def test_groq_matching_union_has_one_discriminator_and_keeps_evidence_constraints(self,post):
+        from assistant_core.matching import MatchDraft,GroundedAssessment,TransferReview
+        from assistant_core.citations import generation_request
+        post.return_value=httpx.Response(200,request=httpx.Request('POST','https://api.groq.com'),json={'choices':[{'message':{'content':'{}'}}]})
+        retrieval=[{'requirement_index':2,'candidates':[{'chunk_id':'s','content':'Wrote SQL queries.'}]}]
+        for model,name,discriminator in [(MatchDraft,'RequirementMatch','status'),
+                (GroundedAssessment,'RequirementMatch','status'),(TransferReview,'TransferDecision','relation')]:
+            _,schema,_=generation_request('{}',model.model_json_schema(),retrieval)
+            original=json.loads(json.dumps(schema))
+            generate(Settings('compatible_api','https://api.groq.com/openai/v1','openai/gpt-oss-20b','secret'),
+                '{}',output_schema=schema,system_prompt='Evidence rules')
+            sent=post.call_args.kwargs['json']['response_format']['json_schema']['schema']
+            for branch in sent['$defs'][name]['anyOf']:
+                props=branch['properties']
+                self.assertEqual([k for k,v in props.items() if 'enum' in v],[discriminator])
+                positive=props[discriminator]['enum'][0] not in {'missing','none'}
+                self.assertEqual(props['evidence']['minItems' if positive else 'maxItems'],1 if positive else 0)
+            self.assertEqual(schema,original)
 
     @patch("assistant_core.providers.httpx.post")
     def test_missing_key_never_sends_request(self, post):

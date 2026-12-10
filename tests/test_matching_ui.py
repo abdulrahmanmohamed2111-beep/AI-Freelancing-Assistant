@@ -3,10 +3,40 @@ import unittest
 from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 from assistant_core.profile import Profile
-from assistant_core.matching import RUBRIC_VERSION
+from assistant_core.matching import RUBRIC_VERSION,score_match
 
 
 class MatchingUITests(unittest.TestCase):
+    def test_delivery_conditions_are_separate_and_stable_work_indices_show_correct_labels(self):
+        saved=self.saved()
+        saved['result']['analysis']['requirements']=[
+            {'description':text,'kind':'explicit','category':'capability','assessment_role':role}
+            for text,role in [('Build the page','work'),('Source files','handover'),
+                              ('Write a preview guide','work'),('Editable Word format','delivery_term')]]
+        raw={'requirements':[{'requirement_index':i,'status':'missing','explanation':'Not documented.',
+            'gaps':['Not documented.'],'covered_parts':[],'transferable_parts':[],'evidence':[]}
+            for i in [0,2]],'grounding_review':{'rubric_version':RUBRIC_VERSION}}
+        saved['result']['matching']=score_match(raw,{0:1,2:1})
+        app=self.render(saved)
+        self.assertFalse(app.exception)
+        self.assertEqual(list(app.table[0].value['Requirement']),['Build the page','Write a preview guide'])
+        self.assertTrue(any(x.label=='Delivery conditions · included in planning' for x in app.expander))
+        self.assertFalse(any(x.label=='NOT DOCUMENTED · Source files' for x in app.expander))
+
+    def test_weighted_view_separates_transfer_from_direct_evidence(self):
+        saved=self.saved()
+        raw=saved['result']['matching']
+        raw['requirements'][0].update(status='transferable',covered_parts=[],
+                                     transferable_parts=['API delivery background'])
+        saved['result']['matching']=score_match(raw,{0:3})
+        app=self.render(saved)
+        self.assertFalse(app.exception)
+        self.assertEqual({m.label:m.value for m in app.metric},
+                         {'Direct evidence coverage':'0%','Including transferable evidence':'50%'})
+        self.assertTrue(app.warning)
+        self.assertEqual(app.table[0].value.iloc[0]['Evidence'],'Transferable')
+        self.assertFalse(app.dataframe)
+        self.assertTrue(any('Related evidence' in str(x.value) for x in app.markdown))
     def saved(self):
         return {'workspace':'personal','profile_revision':1,'run_id':'reviewed-test-run',
                 'result':{'analysis':{'requirements':[{'description':'Deploy API and test it','kind':'explicit','category':'capability'}]},
@@ -48,3 +78,18 @@ class MatchingUITests(unittest.TestCase):
         app=self.render(saved)
         self.assertFalse(app.exception)
         self.assertTrue(any('rules have changed' in str(x.value) for x in app.info))
+
+    def test_client_gate_warning_is_independent_of_selected_weight(self):
+        saved=self.saved()
+        match=score_match(saved['result']['matching'],{0:1})
+        match['mandatory_unverified']=[0]
+        match['priority_review']={'decisions':[{'requirement_index':0,'weight':1,'user_changed':True,
+            'suggestion':{'level':'essential','basis':'client_stated','reason':'Client states a gate.',
+                          'mandatory_quote':'Automated tests are mandatory.'}}]}
+        saved['result']['matching']=match
+        app=self.render(saved)
+        self.assertFalse(app.exception)
+        self.assertTrue(any('explicit client gate is not fully evidenced' in x.value for x in app.warning))
+        self.assertFalse(any('you marked essential' in x.value for x in app.warning))
+        self.assertFalse(any('changed by you' in x.value for x in app.caption))
+        self.assertNotIn('Priority',app.table[0].value.columns)

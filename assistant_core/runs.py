@@ -4,6 +4,7 @@ from uuid import uuid4
 from psycopg.types.json import Jsonb
 from assistant_core import database
 from assistant_core.access import require_workspace
+from assistant_core.estimation import validate_estimation
 
 
 def persist_match(workspace,job,result,profile_revision):
@@ -42,6 +43,10 @@ def save_estimation(workspace, run_id, output, expected_revision=0):
         row = db.execute("SELECT coalesce(max(revision),0) FROM stage_results WHERE workspace_id=%s AND run_id=%s AND stage='estimation'",(workspace,run_id)).fetchone()
         if row[0] != expected_revision:
             raise ValueError("The estimate changed in another session. Reload its latest revision before saving.")
+        source=db.execute("SELECT output FROM stage_results WHERE workspace_id=%s AND run_id=%s AND stage='analysis' ORDER BY revision DESC LIMIT 1",(workspace,run_id)).fetchone()
+        if not source:
+            raise ValueError('The source analysis is not available for this estimate.')
+        output=validate_estimation(output,source[0])
         revision = row[0]+1
         refs = {"previous_stage":"matching","matching_revision":match[0],"profile_revision":run[0],"job_version":run[3]}
         db.execute("INSERT INTO stage_results(workspace_id,run_id,stage,revision,input_refs,output) VALUES (%s,%s,'estimation',%s,%s,%s)",
@@ -80,4 +85,7 @@ def load_run(workspace,run_id):
     estimate=next((s[1] for s in stages if s[0]=='estimation'),None)
     if estimate is not None:
         saved['estimate_revision']=estimate
+    proposal=next((s[1] for s in stages if s[0]=='proposal'),None)
+    if proposal is not None:
+        saved['proposal_revision']=proposal
     return saved

@@ -32,14 +32,14 @@ class GroundingTests(unittest.TestCase):
     def test_review_cannot_introduce_untraceable_quotes(self,generate):
         fabricated=copy.deepcopy(self.unsupported)
         fabricated['requirements'][0]['evidence'][0]['quote']='Built an HTML parser'
-        generate.side_effect=list(map(json.dumps,[self.unsupported,fabricated]*2))
+        generate.side_effect=list(map(json.dumps,[self.unsupported,fabricated,fabricated]))
         with self.assertRaisesRegex(ValueError,'No fit score was accepted'):
             match_requirements(self.settings,{},self.retrieval)
-        self.assertEqual(generate.call_count,4)
+        self.assertEqual(generate.call_count,3)
 
     @patch('assistant_core.matching.generate')
     def test_incomplete_review_never_returns_a_score(self,generate):
-        generate.side_effect=list(map(json.dumps,[self.missing,{'requirements':[]}]*2))
+        generate.side_effect=list(map(json.dumps,[self.missing,{'requirements':[]},{'requirements':[]}]))
         with self.assertRaises(ValueError):
             match_requirements(self.settings,{},self.retrieval)
 
@@ -82,7 +82,7 @@ class GroundingTests(unittest.TestCase):
         generate.side_effect=list(map(json.dumps,[raw,self.missing]))
         match_requirements(self.settings,{},self.retrieval)
         payload=json.loads(generate.call_args_list[1].args[1])
-        self.assertTrue(payload['source_chunks'][0]['content'].startswith('Never'))
+        self.assertTrue(payload['source_chunks'][0]['excerpts'][0]['text'].startswith('Never'))
 
     @patch('assistant_core.matching.generate')
     def test_review_recovers_overlooked_direct_evidence_with_valid_citation(self,generate):
@@ -106,7 +106,7 @@ class GroundingTests(unittest.TestCase):
         second=json.loads(generate.call_args_list[1].args[1])['assessments'][0]
         self.assertEqual(first['source_requirement_quote'],'HTML parsing required.')
         self.assertEqual(second['source_requirement_quote'],'HTML parsing required.')
-        self.assertEqual(result['grounding_review']['rubric_version'],'matching-2026-11-26.1')
+        self.assertEqual(result['grounding_review']['rubric_version'],'matching-2026-12-10.4')
         self.assertEqual(len(result['grounding_review']['prompt_sha256']),64)
 
     def test_job_quote_cannot_be_used_as_freelancer_experience(self):
