@@ -6,6 +6,7 @@ from assistant_core.estimation import EstimatePlan, EstimateInputs, build_estima
 from assistant_core.profile import load_profile
 from assistant_core.providers import ProviderError
 from assistant_core.runs import save_estimation
+from assistant_core.pipeline import build_pipeline
 from cv_page import model_settings
 from assistant_core.access import require_workspace
 
@@ -48,7 +49,8 @@ def render_estimation(saved):
                 inputs = EstimateInputs(weekly_hours=weekly,contingency_percent=contingency,
                                          project_hourly_rate_usd=rate if pricing else None)
                 with st.spinner("Breaking down the scope and calculating ranges…"):
-                    state = build_estimation_graph(model_settings()).invoke({"analysis":result["analysis"],
+                    settings=model_settings()
+                    state = build_pipeline(settings,services={'estimation':lambda current:{'estimation':build_estimation_graph(settings).invoke(current)['estimation']}}).invoke({"action":"estimate","analysis":result["analysis"],
                         "matching":result["matching"],"estimate_inputs":inputs.model_dump()})
                 estimation = state["estimation"]
                 revision = save_estimation(saved["workspace"],run_id,estimation,saved.get("estimate_revision",0))

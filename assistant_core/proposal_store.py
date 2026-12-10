@@ -75,3 +75,23 @@ def fresh_proposal(workspace,run_id,revision):
     if context.references!=refs:
         raise ValueError('This proposal uses an earlier estimate. Generate a refreshed proposal.')
     return row[1]
+
+
+def save_review(workspace,run_id,report,expected_proposal_revision):
+    """Append an account-scoped review of exactly the current saved client copy."""
+    from assistant_core.reviewer import ReviewReport,review_current,validate_review
+    require_workspace(workspace)
+    checked=ReviewReport.model_validate(report)
+    with database.connection() as db:
+        db.execute('SELECT id FROM workspaces WHERE id=%s FOR UPDATE',(workspace,))
+        refs,_=_sources(db,workspace,run_id)
+        row=db.execute("SELECT revision,output FROM stage_results WHERE workspace_id=%s AND run_id=%s AND stage='proposal' ORDER BY revision DESC LIMIT 1",(workspace,run_id)).fetchone()
+        if not row or row[0]!=expected_proposal_revision or checked.references!=refs or not review_current(report,row[1]):
+            raise ValueError('The proposal or its sources changed. Review the latest saved copy again.')
+        validate_review(checked.model_dump(include={'summary','coverage','issues'}),row[1])
+        current=db.execute("SELECT coalesce(max(revision),0) FROM stage_results WHERE workspace_id=%s AND run_id=%s AND stage='review'",(workspace,run_id)).fetchone()[0]
+        revision=current+1
+        inputs={**refs.model_dump(),'proposal_revision':row[0],'proposal_fingerprint':checked.proposal_fingerprint}
+        db.execute("INSERT INTO stage_results(workspace_id,run_id,stage,revision,input_refs,output) VALUES (%s,%s,'review',%s,%s,%s)",
+            (workspace,run_id,revision,Jsonb(inputs),Jsonb(checked.model_dump(mode='json'))))
+    return revision

@@ -88,4 +88,7 @@ def load_run(workspace,run_id):
     proposal=next((s[1] for s in stages if s[0]=='proposal'),None)
     if proposal is not None:
         saved['proposal_revision']=proposal
+    review=next((s[1] for s in stages if s[0]=='review'),None)
+    if review is not None:
+        saved['review_revision']=review
     return saved

@@ -38,6 +38,12 @@ class ProposalAgentTests(unittest.TestCase):
         self.assertNotIn('Include two revisions',specs)
         self.assertIn('Two consolidated rounds of in-scope client feedback included.',technical)
         self.assertIn('Two consolidated rounds of in-scope client feedback included.',financial_text(c,details))
+        # New drafts snapshot both offers' terms; legacy reconstruction is stable.
+        self.assertIn('Corrections to drafting errors are handled separately.',financial_text(c,details))
+        new=make_bundle(c,details,copytext)
+        clearer='Corrections to drafting errors are included at no extra cost and do not count toward the client revision rounds.'
+        self.assertIn(clearer,new['draft']['technical_text'])
+        self.assertIn(clearer,financial_text(c,new['details']))
         self.assertNotIn('One consolidated round',technical)
 
     def test_explicit_revision_terms_are_preserved_and_mixed_work_is_not_dropped(self):

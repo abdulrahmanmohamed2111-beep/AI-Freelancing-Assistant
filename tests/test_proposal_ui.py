@@ -22,6 +22,8 @@ class ProposalUITests(unittest.TestCase):
         environment.start();self.addCleanup(environment.stop)
         profile=patch('proposal_ui.load_profile',return_value=(Profile(),2))
         self.profile=profile.start();self.addCleanup(profile.stop)
+        reviewer=patch('proposal_ui.review_bundle',side_effect=ValueError('Synthetic reviewer unavailable.'))
+        reviewer.start();self.addCleanup(reviewer.stop)
 
     def test_priced_estimate_suggests_milestones_and_rebalances_after_quote_change(self):
         c,b,a,e=fixture()
@@ -61,6 +63,23 @@ class ProposalUITests(unittest.TestCase):
             self.assertEqual(len(tables),1)
             self.assertEqual(tables[0]['Milestone'].tolist(),[e['plan']['tasks'][0]['title']])
             self.assertTrue(tables[0]['Amount (USD)'].isna().all())
+
+    def test_reviewer_feedback_is_saved_and_does_not_leak_into_client_copy(self):
+        from test_reviewer import report_for
+        c,b,a,e=fixture();sources={'analysis':a,'estimation':e,'matching':{'score':0,'requirements':[]},'retrieval':[]}
+        with patch('proposal_ui.proposal_sources',return_value=(c.references.model_dump(),sources)), \
+             patch('proposal_ui.model_settings',return_value=None), \
+             patch('proposal_ui.generate_copy',return_value=COPY), \
+             patch('proposal_ui.review_bundle',side_effect=lambda settings,bundle:report_for(bundle)), \
+             patch('proposal_ui.save_proposal',return_value=1),patch('proposal_ui.save_review',return_value=1) as save:
+            app=AppTest.from_string(SCRIPT).run()
+            next(x for x in app.text_input if x.label=='Freelancer name').set_value('Example Freelancer')
+            next(x for x in app.checkbox if 'ready to offer' in x.label).check()
+            next(x for x in app.button if x.label=='Generate proposal draft').click().run()
+            self.assertFalse(app.exception);save.assert_called_once()
+            self.assertIn('review',app.session_state.saved['result'])
+            self.assertNotIn('Check the scope and terms before sharing.',app.session_state.saved['result']['proposal']['draft']['technical_text'])
+            self.assertEqual(app.session_state.saved['result']['proposal']['approval_status'],'draft')
 
     def test_saved_payment_schedule_is_not_replaced_by_a_new_suggestion(self):
         c,b,a,e=fixture();sources={'analysis':a,'estimation':e,'matching':{'requirements':[]},'retrieval':[]}

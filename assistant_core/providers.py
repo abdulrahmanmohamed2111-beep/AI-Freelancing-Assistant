@@ -264,14 +264,14 @@ def _generate_once(settings: Settings, job: str, feedback: str = "", *, output_s
     if settings.provider == "ollama":
         endpoint = settings.base_url.rstrip("/") + "/api/chat"
         body.update(format=schema, think=False,
-                    options={"temperature":0, "num_ctx":16384 if schema.get("title") in {"EstimatePlan","GroundedAssessment","TransferReview"} else 8192, "num_predict":8192 if schema.get("title")=="EstimatePlan" else 4096})
+                    options={"temperature":0, "num_ctx":16384 if schema.get("title") in {"EstimatePlan","GroundedAssessment","TransferReview","ReviewDraft"} else 8192, "num_predict":8192 if schema.get("title")=="EstimatePlan" else 4096})
     else:
         endpoint = settings.base_url.rstrip("/") + "/chat/completions"
         body.update(temperature=0, response_format={"type": "json_object"})
         if url.hostname == "api.groq.com" and settings.model.startswith("openai/gpt-oss-"):
             body.update(reasoning_effort="low", max_completion_tokens=4096)
         if (url.hostname == "api.groq.com" and settings.model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
-                and schema.get("title") in {"JobAnalysis", "AnalysisDraft", "MatchDraft", "GroundedAssessment", "TransferReview", "PriorityDraft", "ScopeAssessmentDraft", "EstimatePlan", "ProposalCopy"}):
+                and schema.get("title") in {"JobAnalysis", "AnalysisDraft", "MatchDraft", "GroundedAssessment", "TransferReview", "PriorityDraft", "ScopeAssessmentDraft", "EstimatePlan", "ProposalCopy", "ReviewDraft"}):
             body["response_format"] = {"type":"json_schema", "json_schema":{
                 "name":schema["title"], "strict":True, "schema":groq_matching_schema(strict_schema(schema))}}
     try:

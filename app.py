@@ -6,6 +6,7 @@ from functools import partial
 import streamlit as st
 from assistant_core.providers import ProviderError, generate
 from assistant_core.workflow import build_graph
+from assistant_core.pipeline import build_pipeline
 from assistant_core.profile import load_profile
 from assistant_core.rag import retrieve
 from assistant_core.matching import match_requirements
@@ -44,7 +45,8 @@ def render_intake(saved):
             try:
                 with st.spinner("Understanding the scope and checking source quotes…"):
                     started = time.perf_counter()
-                    result = build_graph(partial(generate, model_settings())).invoke({"job_text": job})
+                    settings=model_settings()
+                    result = build_pipeline(settings,services={'analysis':lambda state:build_graph(partial(generate,settings)).invoke({'job_text':state['job_text']})}).invoke({'action':'analyze','job_text':job})
                     if not result['error']:
                         result['analysis']['priority_review']=suggest_priorities(model_settings(),result['analysis'],job)
                 if result["error"]:
@@ -160,10 +162,12 @@ def render_analysis(saved):
                 with st.spinner("Retrieving profile evidence and reviewing your fit…"):
                     workspace = active_workspace()
                     _, revision = load_profile(workspace)
-                    evidence = retrieve(workspace, analysis, revision)
-                    matched = match_requirements(model_settings(), analysis, evidence,priorities=priorities)
-                    matched = attach_priority_decisions(matched,analysis,priorities)
-                    completed = {**result, "retrieval": evidence, "matching": matched}
+                    settings=model_settings()
+                    completed = {**result,**build_pipeline(settings,services={
+                        'retrieval':lambda state:{'retrieval':retrieve(workspace,state['analysis'],revision)},
+                        'matching':lambda state:{'matching':attach_priority_decisions(
+                            match_requirements(settings,state['analysis'],state['retrieval'],priorities=priorities),state['analysis'],priorities)}
+                        }).invoke({'action':'match','analysis':analysis})}
                     # A failed generation or save leaves the accepted analysis intact.
                     run_id = persist_match(workspace, saved["job"], completed, revision)
                 saved.update(result=completed, workspace=workspace, profile_revision=revision, run_id=run_id)
@@ -238,9 +242,9 @@ def render_application(principal):
             logout()
         st.caption("One opportunity. A clear path from scope to delivery.")
         st.divider()
-        st.markdown('<div class="eyebrow">Coming next</div>'
-                    '<div class="roadmap">Proposals <small>AVAILABLE</small></div>'
-                    '<div class="roadmap">Applications <small>PLANNED</small></div>', unsafe_allow_html=True)
+        st.markdown('<div class="eyebrow">Local submission</div>'
+                    '<div class="roadmap">Proposals & review <small>AVAILABLE</small></div>'
+                    '<div class="roadmap">Application tracking <small>FUTURE WORK</small></div>', unsafe_allow_html=True)
 
     if page == "My profile":
         remember_progress(principal)

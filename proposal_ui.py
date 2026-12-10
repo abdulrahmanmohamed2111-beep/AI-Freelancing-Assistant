@@ -9,13 +9,48 @@ from pydantic import ValidationError
 from assistant_core.profile import load_profile
 from assistant_core.proposal import ProposalDetails,generate_copy,make_bundle,validate_bundle,financial_text,check_client_text,payment_timing_missing,optional_task_outputs
 from assistant_core.proposal_contracts import prepare_proposal_context
-from assistant_core.proposal_store import proposal_sources,save_proposal,fresh_proposal
+from assistant_core.proposal_store import proposal_sources,save_proposal,fresh_proposal,save_review
+from assistant_core.pipeline import build_pipeline
+from assistant_core.reviewer import review_bundle,review_current
 from assistant_core.proposal_export import export_docx,export_pdf
 from assistant_core.providers import ProviderError
 from assistant_core.proposal_pricing import estimate_quote,suggest_milestones
 from cv_page import model_settings
 
 def lines(value):return [x.strip() for x in value.splitlines() if x.strip()]
+
+def render_agent_review(saved,bundle,sources):
+    st.subheader('Reviewer feedback')
+    st.caption('A second check of the saved client copy against the agreed scope, claims and terms. Suggestions stay private; you decide what to change and approve.')
+    report=saved['result'].get('review')
+    if report and review_current(report,bundle):
+        st.write(report['summary'])
+        with st.expander('Scope coverage'):
+            descriptions={r['requirement_index']:r['description'] for r in bundle['context']['requirements']}
+            for item in report['coverage']:
+                st.markdown(f"**{item['status'].capitalize()} · {descriptions[item['requirement_index']]}**")
+                st.write(item['explanation'])
+                if item['quote']:st.text(item['quote'])
+        if not report['issues']:st.info('The reviewer raised no additional concerns. Your own review is still required.')
+        for issue in report['issues']:
+            with st.expander(f"{issue['severity'].capitalize()} · {issue['category'].replace('_',' ')} · {issue['document']}"):
+                st.text(issue['quote']);st.write(issue['explanation']);st.write('Suggested edit: '+issue['suggestion'])
+        st.caption('Review applies to this saved version. It does not certify correctness or freelancer readiness.')
+    elif report:
+        st.info('The saved copy changed after its last review. Save your edits, then run the reviewer again for current feedback.')
+    else:st.info('Reviewer feedback is not available yet. You can request a review or continue with your own review.')
+    if saved.get('review_error'):st.warning(saved['review_error'])
+    if st.button('Run reviewer on saved draft',key=f"review_agent_{saved['run_id']}"):
+        try:
+            with st.spinner('Checking scope, claims and proposal consistency…'):
+                state=build_pipeline(model_settings()).invoke({'action':'review',
+                    **{key:sources[key] for key in ['analysis','matching','estimation']},'proposal':bundle})
+            if state.get('review_error'):st.warning(state['review_error'])
+            else:
+                revision=save_review(saved['workspace'],saved['run_id'],state['review'],saved['proposal_revision'])
+                saved['result']['review']=state['review'];saved['review_revision']=revision;saved.pop('review_error',None)
+                st.rerun()
+        except (ValueError,OSError,ProviderError) as exc:st.error(str(exc))
 
 def render_proposal(saved):
     st.subheader('Prepare your client proposal')
@@ -129,10 +164,23 @@ def render_proposal(saved):
                         selected_facts=[facts[i] for i in selected],retrieval=sources.get('retrieval',[]))
                     info=ProposalDetails(freelancer_name=freelancer,client_name=client,proposal_date=day,
                         payment_terms=payment,revision_terms=revisions,validity=validity,delivery_schedule=schedule)
-                    with st.spinner('Preparing your technical proposal…'):
-                        generated=make_bundle(context,info,generate_copy(model_settings(),context))
+                    with st.spinner('Preparing your proposal and checking its client-facing content…'):
+                        settings=model_settings()
+                        state=build_pipeline(settings,services={
+                            'proposal':lambda current:{'proposal':make_bundle(context,info,generate_copy(settings,context))},
+                            'reviewer':lambda current:{'review':review_bundle(settings,current['proposal'])}
+                            }).invoke({'action':'propose',**{key:sources[key] for key in ['analysis','matching','estimation']},
+                                'proposal_context':context.model_dump(mode='json'),'proposal_details':info.model_dump(mode='json')})
+                        generated=state['proposal']
                     revision=save_proposal(saved['workspace'],saved['run_id'],generated,saved.get('proposal_revision',0))
                     saved['result']['proposal']=generated;saved['proposal_revision']=revision;bundle=generated
+                    saved.pop('review_error',None)
+                    if state.get('review_error'):saved['review_error']=state['review_error']
+                    elif state.get('review'):
+                        try:
+                            saved['review_revision']=save_review(saved['workspace'],saved['run_id'],state['review'],revision)
+                            saved['result']['review']=state['review']
+                        except (ValueError,OSError):saved['review_error']='Your proposal was saved, but its review could not be saved. Run the reviewer again.'
                     st.success('Draft saved. Open Review & export to edit and approve it.')
                 except ValidationError:
                     st.error('Check the required proposal fields, task deliverables and pricing. Milestone payments must equal the project total. Your saved proposal has not changed.')
@@ -146,6 +194,7 @@ def render_proposal(saved):
         except ValueError:
             st.error('This draft needs to be generated again.');return
         st.caption(f"Saved proposal revision {saved.get('proposal_revision',0)} · {bundle['approval_status'].capitalize()}")
+        render_agent_review(saved,bundle,sources)
         with st.form(f"proposal_review_{saved['run_id']}_{saved.get('proposal_revision',0)}"):
             technical=st.text_area('Technical proposal — editable',draft.technical_text,height=550)
             st.caption('Check every claim and commitment. Background excerpts are sourced, but generated wording still needs your review.')
@@ -172,7 +221,9 @@ def render_proposal(saved):
                             old.update(title=row['Milestone'],amount_usd=str(row['Amount (USD)']))
                     updated['draft']['financial_details']=copy.deepcopy(updated['context']['pricing'])
                     updated['details']['payment_terms']=revised_payment
-                updated['approval_status']='approved' if approve else 'draft'
+                updated=build_pipeline(None).invoke({'action':'approve',
+                    **{key:sources[key] for key in ['analysis','matching','estimation']},
+                    'proposal':updated,'human_approved':approve})['proposal']
                 revision=save_proposal(saved['workspace'],saved['run_id'],updated,saved.get('proposal_revision',0))
                 saved['result']['proposal']=updated;saved['proposal_revision']=revision
                 st.success('Reviewed proposal saved.');st.rerun()

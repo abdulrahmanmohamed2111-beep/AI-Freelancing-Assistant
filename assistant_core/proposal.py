@@ -8,7 +8,7 @@ from pydantic import Field
 from assistant_core.proposal_contracts import Contract, ProposalContext, ProposalDraft, validate_proposal_draft
 from assistant_core.providers import generate, ModelOutputError
 
-VERSION='proposal-2026-12-10.3'
+VERSION='proposal-2026-12-10.4'
 
 class ProposalDetails(Contract):
     freelancer_name: str = Field(min_length=1,max_length=160)
@@ -186,6 +186,12 @@ def financial_text(context,details):
 
 def make_bundle(context,details,copy):
     c=ProposalContext.model_validate(context);d=ProposalDetails.model_validate(details)
+    # Snapshot clearer inferred terms only for NEW drafts. Legacy financial copy
+    # is reconstructed from its saved details and must not change on navigation.
+    if not d.revision_terms:
+        d.revision_terms='\n'.join(revision_lines(c,d)).replace(
+            'Corrections to drafting errors are handled separately.',
+            'Corrections to drafting errors are included at no extra cost and do not count toward the client revision rounds.')
     draft=validate_proposal_draft({'references':c.references.model_dump(),
         'technical_text':compose_technical(c,d,copy),'financial_details':c.pricing.model_dump(),'experience_claims':[]},c)
     return {'context':c.model_dump(mode='json'),'details':d.model_dump(mode='json'),
