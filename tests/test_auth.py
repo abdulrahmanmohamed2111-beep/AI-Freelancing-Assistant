@@ -98,14 +98,14 @@ class AuthUITests(unittest.TestCase):
             app=AppTest.from_file(APP)
             app.session_state['auth_token']='token-a'
             app.run()
-            app.selectbox(key='workspace_page').set_value('Saved opportunities').run()
+            next(b for b in app.button if b.label=='Saved opportunities').click().run()
             self.assertFalse(app.exception)
             listing.assert_called_with(A.workspace_id)
             next(b for b in app.button if b.label=='Open workflow').click().run()
             self.assertFalse(app.exception)
             load.assert_called_once_with(A.workspace_id,'owner-run')
             self.assertEqual(app.session_state['analysis_result']['run_id'],'owner-run')
-            self.assertEqual(app.selectbox(key='workspace_page').value,'Opportunity workspace')
+            self.assertEqual(app.session_state['workspace_page'],'Opportunity workspace')
             self.assertEqual(app.title[0].value,SAMPLE_ANALYSIS['title'])
             generate.assert_not_called()
 

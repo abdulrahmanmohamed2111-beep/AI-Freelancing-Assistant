@@ -1,5 +1,4 @@
 """One opportunity, one visible workflow stage at a time."""
-import json
 import time
 from functools import partial
 
@@ -28,6 +27,10 @@ def go_to(stage):
     st.session_state.opportunity_stage = stage
 
 
+def open_page(page):
+    st.session_state.workspace_page = page
+
+
 def render_intake(saved):
     st.title("Find your next opportunity.")
     st.markdown('<p class="intro">Start with the job description. Review the scope, check your fit, then plan delivery in a focused workspace.</p>', unsafe_allow_html=True)
@@ -43,7 +46,7 @@ def render_intake(saved):
                            placeholder="Paste the complete job description here…")
         if st.button("Analyze job", type="primary", use_container_width=True):
             try:
-                with st.spinner("Understanding the scope and checking source quotes…"):
+                with st.spinner("Analyzing the job…"):
                     started = time.perf_counter()
                     settings=model_settings()
                     result = build_pipeline(settings,services={'analysis':lambda state:build_graph(partial(generate,settings)).invoke({'job_text':state['job_text']})}).invoke({'action':'analyze','job_text':job})
@@ -112,7 +115,7 @@ def render_analysis(saved):
     files = analysis.get("suggested_files", [])
     if files:
         with st.expander("Suggested delivery structure", expanded=True):
-            st.caption("Implementation suggestion · File names, organization and typical file roles can be changed. Roles are inferred from conventional names. This does not add client requirements or create files.")
+            st.caption("Suggested file structure — you can customize it.")
             delivery_structure(files)
     st.divider()
     tabs = st.tabs([f"Explicit requirements · {explicit}",
@@ -124,9 +127,9 @@ def render_analysis(saved):
                 st.write("None identified.")
             for requirement in items:
                 if requirement.get("category") == "constraint":
-                    st.caption("Scope / constraint · excluded from experience matching")
+                    st.caption("Out of scope" if requirement.get('scope_effect') in {'not_required','prohibited'} else "Project constraint")
                 elif requirement.get('assessment_role') in {'handover','delivery_term'}:
-                    st.caption('Delivery condition · included in planning, not experience-scored')
+                    st.caption('Delivery requirement')
                 evidence_card(requirement["description"], requirement["evidence_quote"])
     with tabs[2]:
         st.subheader("Requested tasks")
@@ -137,10 +140,6 @@ def render_analysis(saved):
             st.write("• " + question)
         if not analysis["missing_information"]:
             st.write("No additional questions identified. Review scope before committing.")
-    timing=f"Analysis completed in {saved['seconds']}s." if saved.get('seconds') is not None else "Loaded saved analysis."
-    st.caption(timing+" Source quotes are checked automatically; review their meaning yourself.")
-    st.download_button("Download analysis JSON", json.dumps(analysis, indent=2),
-                       file_name="job-analysis.json", mime="application/json")
     st.divider()
     if "matching" in result:
         st.button("View my fit", type="primary", on_click=go_to, args=("Matching",))
@@ -185,7 +184,6 @@ def render_workspace(saved):
         stage = "Analysis"
         go_to(stage)
     st.title(result["analysis"]["title"])
-    st.caption("Your opportunity workspace · Review each stage, then decide what comes next.")
     if saved.get('stale'):
         st.warning('This saved workflow uses an earlier profile or job version. Start a new analysis before estimating delivery.')
     cols = st.columns(4)
@@ -234,17 +232,15 @@ def render_application(principal):
         except (ValueError,OSError) as exc:
             st.error(str(exc))
     with st.sidebar:
-        st.markdown('<div class="brand"><span class="brand-icon">f.</span>Freelance AI</div>'
-                    '<div class="eyebrow">Workspace</div>', unsafe_allow_html=True)
-        page = st.selectbox("Open page", ["Opportunity workspace", "My profile", "Saved opportunities"], key="workspace_page")
+        st.markdown('<div class="brand"><span class="brand-icon">f.</span>Freelance AI</div>', unsafe_allow_html=True)
+        page = st.session_state.setdefault('workspace_page','Opportunity workspace')
+        for destination in ['Opportunity workspace','My profile','Saved opportunities']:
+            st.button(destination,key='page_'+destination,type='primary' if page==destination else 'secondary',
+                      use_container_width=True,on_click=open_page,args=(destination,))
+        st.divider()
         st.caption(f"Signed in as {principal.username}")
         if st.button("Sign out"):
             logout()
-        st.caption("One opportunity. A clear path from scope to delivery.")
-        st.divider()
-        st.markdown('<div class="eyebrow">Local submission</div>'
-                    '<div class="roadmap">Proposals & review <small>AVAILABLE</small></div>'
-                    '<div class="roadmap">Application tracking <small>FUTURE WORK</small></div>', unsafe_allow_html=True)
 
     if page == "My profile":
         remember_progress(principal)
@@ -253,7 +249,6 @@ def render_application(principal):
     if page == 'Saved opportunities':
         remember_progress(principal)
         st.title('Pick up where you left off.')
-        st.caption('Completed matching workflows and their saved estimate revisions belong to your account. Opening a result does not rerun any models.')
         try:
             runs=list_runs(principal.workspace_id)
             if not runs:
@@ -267,8 +262,6 @@ def render_application(principal):
         except (ValueError,OSError) as exc:
             st.error(str(exc))
         st.stop()
-    st.markdown('<div class="topline"><span>WORKSPACE &nbsp; / &nbsp; OPPORTUNITY</span>'
-                '<span class="pill">YOUR WORKSPACE</span></div>', unsafe_allow_html=True)
     saved = st.session_state.get("analysis_result")
     if saved and (saved.get("origin") != "live_service" or saved.get("workspace") != principal.workspace_id):
         st.session_state.pop("analysis_result",None)
@@ -278,7 +271,6 @@ def render_application(principal):
         render_intake(saved)
     else:
         render_workspace(saved)
-    st.markdown('<div class="footer">FREELANCE AI &nbsp; · &nbsp; Your judgment stays in control.</div>', unsafe_allow_html=True)
 
 
 st.set_page_config(page_title="Freelance AI | Opportunity workspace", page_icon="🔎", layout="wide")

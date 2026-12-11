@@ -116,7 +116,8 @@ class CVUITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"FREELANCE_DATA_DIR": directory}), \
              patch("streamlit.file_uploader", return_value=upload), patch("cv_page.extract_cv", return_value=draft()):
             app = AppTest.from_file(str(Path(__file__).resolve().parents[1]/"app.py")).run()
-            app.selectbox(key="workspace_page").set_value("My profile").run()
+            next(b for b in app.button if b.label=='My profile').click().run()
+            next(b for b in app.button if b.label=='Update profile').click().run()
             next(b for b in app.button if b.label == "Extract profile").click().run()
             self.assertFalse(app.exception)
             self.assertEqual(load_profile("personal")[1], 0)

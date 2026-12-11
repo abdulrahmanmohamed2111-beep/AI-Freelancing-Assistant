@@ -89,6 +89,10 @@ an existing legacy workspace using `manage_accounts.py --claim-legacy USERNAME`.
 See [START_HERE_AR.md](START_HERE_AR.md) for the Arabic walkthrough and
 [DEMO_AR.md](DEMO_AR.md) for a discussion/demo script.
 
+My profile opens with saved profile details. Select **Update profile** to access
+CV upload, manual profile editing and Project evidence. **Back to profile** returns
+to the details view; save edits before leaving the editor.
+
 Milestones are the current financial workflow. A priced estimate suggests an
 editable quote from the midpoint of its calculated range. An unpriced estimate
 requires a quote to enable financial export. Suggested stage amounts sum exactly

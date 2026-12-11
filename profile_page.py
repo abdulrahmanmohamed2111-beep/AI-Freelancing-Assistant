@@ -1,5 +1,4 @@
 """Profile editor with an explicit, user-triggered CV extraction flow."""
-import json
 import sqlite3
 
 import streamlit as st
@@ -10,11 +9,30 @@ from cv_page import render_cv
 from rag_ui import render_index
 
 
+def profile_mode(key,editing):
+    st.session_state[key]=editing
+
+
+def show_profile_details(profile):
+    with st.container(border=True):
+        st.caption('Display name')
+        st.write(profile.display_name or 'Not added yet')
+        if profile.headline:
+            st.caption('Professional headline')
+            st.write(profile.headline)
+        for label,value in [('Experience summary',profile.summary),
+                            ('Skills',', '.join(profile.skills)),
+                            ('Education',profile.education),('Experience',profile.experience)]:
+            st.caption(label)
+            st.write(value or 'Not added yet')
+        st.caption('Available hours per week')
+        st.write(str(profile.availability_hours_per_week) if profile.availability_hours_per_week else 'Not set')
+
+
 def render_profile(workspace):
-    st.markdown('<div class="eyebrow">Workspace / My profile</div>', unsafe_allow_html=True)
-    st.title("Put your experience in focus.")
-    st.write("Build a clear record of your skills and the work that supports them.")
-    st.caption("Your profile and reviewed projects support your job assessments.")
+    editing_key=f'profile_edit_{workspace}'
+    editing=st.session_state.get(editing_key,False)
+    st.title('Update profile' if editing else 'Profile details')
     try:
         profile, revision = load_profile(workspace)
     except (ValueError, sqlite3.Error, OSError):
@@ -22,6 +40,11 @@ def render_profile(workspace):
         return
     if st.session_state.pop("profile_saved_notice", False):
         st.success("Changes saved.")
+    if not editing:
+        st.button('Update profile',type='primary',on_click=profile_mode,args=(editing_key,True))
+        show_profile_details(profile)
+        return
+    st.button('Back to profile',on_click=profile_mode,args=(editing_key,False))
     one, two, three = st.columns(3)
     one.metric("Skills listed", len(profile.skills))
     two.metric("Projects saved", len(profile.projects))
@@ -88,10 +111,6 @@ def render_profile(workspace):
                 st.error("Add a project title and a description of at least 20 characters.")
     st.divider()
     render_index(workspace)
-    st.divider()
-    st.download_button("Export profile JSON", json.dumps({"synthetic": workspace == "demo", "profile": profile.model_dump()}, indent=2),
-                       file_name=f"{workspace}-profile.json", mime="application/json")
-    st.caption("Use this profile's evidence index in Job analysis to assess fit with source citations.")
 
 
 def persist(workspace, profile, revision):

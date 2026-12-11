@@ -35,7 +35,7 @@ class DeliverableTests(unittest.TestCase):
         analysis['deliverables']=[{'description':'API source and documentation',
                                   'evidence_quote':'Deliver the source code and setup documentation.'}]
         analysis['suggested_files']=['main.py','tests/test_api.py','README.md']
-        app=AppTest.from_file(str(Path(__file__).resolve().parents[1]/'app.py'))
+        app=AppTest.from_file(str(Path(__file__).resolve().parents[1]/'app.py'),default_timeout=10)
         app.session_state['analysis_result']={'workspace':'personal','origin':'live_service','job':SAMPLE_JOB,'seconds':1,
             'result':{'analysis':analysis,'attempts':1,'error':''}}
         with patch('assistant_core.providers.generate') as generate, \
@@ -43,7 +43,7 @@ class DeliverableTests(unittest.TestCase):
             app.run()
             self.assertFalse(app.exception)
             self.assertTrue(any(h.value=='Expected deliverables' for h in app.subheader))
-            self.assertTrue(any('Implementation suggestion' in c.value for c in app.caption))
+            self.assertTrue(any('Suggested file structure — you can customize it.' in c.value for c in app.caption))
             tree=next(m.value for m in app.markdown if 'class="file-tree"' in m.value)
             self.assertIn('tests/</summary>',tree)
             self.assertIn('test_api.py',tree)

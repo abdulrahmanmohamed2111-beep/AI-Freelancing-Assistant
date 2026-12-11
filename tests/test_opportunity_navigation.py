@@ -183,9 +183,9 @@ class OpportunityNavigationTests(unittest.TestCase):
     def test_profile_round_trip_keeps_the_current_stage(self):
         app=self.analyzed()
         self.click(app,'Check my fit')
-        app.selectbox(key='workspace_page').set_value('My profile').run()
+        self.click(app,'My profile')
         self.assertFalse(app.exception)
-        app.selectbox(key='workspace_page').set_value('Opportunity workspace').run()
+        self.click(app,'Opportunity workspace')
         self.assertFalse(app.exception)
         self.assertTrue(any(m.label=='Evidence coverage' for m in app.metric))
         self.assertEqual(self.gen.call_count,1)

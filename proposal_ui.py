@@ -21,7 +21,7 @@ def lines(value):return [x.strip() for x in value.splitlines() if x.strip()]
 
 def render_agent_review(saved,bundle,sources):
     st.subheader('Reviewer feedback')
-    st.caption('A second check of the saved client copy against the agreed scope, claims and terms. Suggestions stay private; you decide what to change and approve.')
+    st.caption('Review the suggestions below, then decide what to edit and approve.')
     report=saved['result'].get('review')
     if report and review_current(report,bundle):
         st.write(report['summary'])
@@ -31,11 +31,10 @@ def render_agent_review(saved,bundle,sources):
                 st.markdown(f"**{item['status'].capitalize()} · {descriptions[item['requirement_index']]}**")
                 st.write(item['explanation'])
                 if item['quote']:st.text(item['quote'])
-        if not report['issues']:st.info('The reviewer raised no additional concerns. Your own review is still required.')
+        if not report['issues']:st.info('The reviewer raised no additional concerns.')
         for issue in report['issues']:
             with st.expander(f"{issue['severity'].capitalize()} · {issue['category'].replace('_',' ')} · {issue['document']}"):
                 st.text(issue['quote']);st.write(issue['explanation']);st.write('Suggested edit: '+issue['suggestion'])
-        st.caption('Review applies to this saved version. It does not certify correctness or freelancer readiness.')
     elif report:
         st.info('The saved copy changed after its last review. Save your edits, then run the reviewer again for current feedback.')
     else:st.info('Reviewer feedback is not available yet. You can request a review or continue with your own review.')
@@ -133,7 +132,7 @@ def render_proposal(saved):
                 # keep edits to the same table, including custom milestones.
                 seed=sha256(json.dumps(payment_rows,sort_keys=True).encode()).hexdigest()[:12]
                 milestones=st.data_editor(payment_rows,num_rows='dynamic',hide_index=True,width='stretch',key=key+'_milestones_'+seed)
-                st.caption('Suggested stages follow your delivery tasks. Amounts share the quote in proportion to midpoint task effort and add up exactly, rounded to cents. Edit or combine stages. Changing the quote refreshes the suggested split. No deposit or payment dates are assumed.')
+                st.caption('Suggested milestone amounts are editable and add up to your project quote.')
                 if total<=0:st.caption('Stage names are available now. Enter a project quote to fill their amounts and enable the financial proposal. You can still prepare the technical draft.')
             except ValueError as exc:st.error(str(exc))
             payment=st.text_area('Payment terms (optional)',details.get('payment_terms',''),key=key+'_payment',
@@ -193,11 +192,10 @@ def render_proposal(saved):
         try:c,d,draft=validate_bundle(bundle)
         except ValueError:
             st.error('This draft needs to be generated again.');return
-        st.caption(f"Saved proposal revision {saved.get('proposal_revision',0)} · {bundle['approval_status'].capitalize()}")
+        st.caption(bundle['approval_status'].capitalize())
         render_agent_review(saved,bundle,sources)
         with st.form(f"proposal_review_{saved['run_id']}_{saved.get('proposal_revision',0)}"):
             technical=st.text_area('Technical proposal — editable',draft.technical_text,height=550)
-            st.caption('Check every claim and commitment. Background excerpts are sourced, but generated wording still needs your review.')
             revised_total=None;revised_milestones=None;revised_payment=d.payment_terms
             if c.pricing.method!='unpriced':
                 st.text(financial_text(c,d))

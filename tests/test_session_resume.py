@@ -80,7 +80,7 @@ class RefreshUITests(unittest.TestCase):
              patch('profile_page.render_profile') as profile,patch('assistant_core.providers.generate') as generate:
             app=AppTest.from_file(APP).run()
             self.assertFalse(app.exception)
-            self.assertEqual(app.selectbox(key='workspace_page').value,'My profile')
+            self.assertEqual(app.session_state['workspace_page'],'My profile')
             self.assertEqual(app.session_state['analysis_result']['result']['analysis'],SAMPLE_ANALYSIS)
             profile.assert_called_once_with(A.workspace_id);generate.assert_not_called()
 
@@ -90,6 +90,6 @@ class RefreshUITests(unittest.TestCase):
              patch('resume_ui.load_checkpoint',return_value={}),patch('resume_ui.save_checkpoint') as save, \
              patch('profile_page.render_profile'):
             app=AppTest.from_file(APP).run()
-            app.selectbox(key='workspace_page').set_value('My profile').run()
+            next(b for b in app.button if b.label=='My profile').click().run()
             self.assertFalse(app.exception)
             self.assertEqual(save.call_args.args[2]['page'],'My profile')

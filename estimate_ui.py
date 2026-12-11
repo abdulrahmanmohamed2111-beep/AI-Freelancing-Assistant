@@ -1,4 +1,3 @@
-import json
 import streamlit as st
 from pydantic import ValidationError
 
@@ -80,10 +79,13 @@ def render_estimation(saved):
     cols[1].metric("Planning duration",f"{weeks['min']:g}–{weeks['max']:g} weeks" if weeks else "Availability needed")
     price = calc["cost_usd"]
     cols[2].metric("Indicative project price",f"${price['min']:,.2f}–${price['max']:,.2f}" if price else "Not priced")
-    st.caption(f"Saved estimate revision {saved['estimate_revision']} · Based on job analysis and matching from this run.")
-    st.caption(calc["method"])
+    st.caption('Estimates include your selected contingency. Delivery duration depends on your availability.')
     st.write("Client budget:",result["analysis"]["budget"] or "Not stated"," · Client deadline:",result["analysis"]["deadline"] or "Not stated")
-    st.caption("Client constraints are shown for comparison; the estimate is not automatically forced to fit them.")
+    with st.expander('How estimates are calculated'):
+        st.caption(calc["method"])
+        st.caption('Client constraints are shown for comparison; the estimate is not automatically forced to fit them.')
+        if calc['cost_usd']:
+            st.caption('Task prices include the selected contingency and are rounded individually. The project total is calculated from unrounded effort.')
     st.subheader("Delivery plan")
     rows=[]
     for task,amounts in zip(plan.tasks,calc['task_breakdown']):
@@ -96,7 +98,6 @@ def render_estimation(saved):
                     'Deliverables':'; '.join(task.deliverables)})
         rows.append(row)
     st.dataframe(rows,hide_index=True,width='stretch')
-    st.caption('Shown calculations are recomputed from the saved task ranges and project settings. No saved revision is changed by viewing this page.')
     with st.expander('Why these effort ranges?'):
         st.caption('Focused delivery by a developer proficient in the required tools. Base effort excludes the separately selected contingency.')
         for index,task in enumerate(plan.tasks):
@@ -110,8 +111,6 @@ def render_estimation(saved):
             for issue in review['issues']:
                 tasks_label=', '.join(str(i+1) for i in issue['task_indices'])
                 st.write('Tasks '+tasks_label+' · '+issue['explanation'])
-    if calc['cost_usd']:
-        st.caption('Task prices include the selected contingency and are rounded individually. The project total is calculated from unrounded effort.')
     with st.expander("Review and edit the saved estimate",expanded=False):
         with st.form(f"estimate_edit_{run_id}_{saved['estimate_revision']}"):
             tasks = []
@@ -127,7 +126,6 @@ def render_estimation(saved):
                 assumptions = st.text_area("Task assumptions (one per line)","\n".join(task.assumptions),key=f"{run_id}_{index}_assumptions_{saved['estimate_revision']}")
                 deliverables = st.text_area("Task deliverables (one per line)","\n".join(task.deliverables),key=f"{run_id}_{index}_deliverables_{saved['estimate_revision']}")
                 st.caption("Depends on task numbers: "+(", ".join(str(i+1) for i in task.depends_on_task_indices) or "None"))
-                st.caption("Capability requirement indices: "+", ".join(map(str,task.requirement_indices)))
                 tasks.append({**task.model_dump(),"title":title,"description":description,"hours_min":minimum,"hours_max":maximum,
                               'hours_min_basis':min_basis,'hours_max_basis':max_basis,"assumptions":lines(assumptions),"deliverables":lines(deliverables)})
             assumptions = st.text_area("Overall assumptions (one per line)","\n".join(plan.assumptions))
@@ -165,5 +163,3 @@ def render_estimation(saved):
                 st.error("Check task titles, positive hours, min ≤ max, and at least one overall assumption.")
             except (ValueError,OSError) as exc:
                 st.error(str(exc))
-    st.download_button("Download estimate JSON",json.dumps({"run_id":run_id,"revision":saved["estimate_revision"],**estimate,'calculation':calc},indent=2),
-                       file_name="project-estimate.json",mime="application/json")
