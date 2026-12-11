@@ -1,44 +1,64 @@
-# قاعدة البيانات وخطة ربط المراحل
+# قاعدة البيانات في نسخة التسليم
 
-## ما تم تجهيزه
+المخزن الفعلي للتطبيق الموثق هو PostgreSQL 17 مع pgvector داخل Docker Compose.
+الحسابات والبروفايلات والمشاريع والوظائف ونتائج الأيجنتس والمقترحات والفهرس مرتبطة
+بمساحة بيانات صاحب الحساب. ملف المخطط في [migrations](migrations/)، وشرح التدفق في
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-PostgreSQL 17 مع pgvector داخل Docker Compose. المكتبة المسؤولة عن الاتصال هي psycopg.
-setup_database.py يشغّل الخدمة ويطبّق migrations مرقمة ثم يستورد البروفايلات من SQLite إذا لم تكن موجودة في PostgreSQL.
-تبقى SQLite الأصلية محفوظة، ولا تُفعّل إعدادات PostgreSQL للتطبيق إلا بعد نجاح الإعداد والاستيراد.
+## الإعداد والتشغيل
+
+من جذر المستودع، بعد تشغيل Docker Desktop بوضع Linux containers:
 
 ```powershell
-..\..\work\venv\Scripts\python.exe setup_database.py
-..\..\work\venv\Scripts\python.exe check_database.py
+.\.venv\Scripts\python.exe setup_database.py
+.\.venv\Scripts\python.exe check_database.py
 ```
 
-يجب تشغيل Docker Desktop بوضع Linux containers أولًا. أول تشغيل يحتاج تنزيل صورة PostgreSQL/pgvector.
-قاعدة البيانات تستمع محليًا على 55432، وملف .env يحتوي كلمة مرور عشوائية. إعداد اتصال التطبيق موجود في data/database.json.
-الملفان مستبعدان من Git. لا تشغّل docker compose down -v لأنه يحذف volume البيانات.
-التشغيل اللاحق: docker compose up -d. الإيقاف دون حذف البيانات: docker compose stop.
+استخدم مفسر بيئة التطوير الموجود عندك إن لم تكن أنشأت `.venv`؛ خطوات الإنشاء في
+[README](README.md). السكربت يشغّل الخدمة ويطبق migrations مرقمة ويحافظ على SQLite
+القديمة كنسخة استرجاع. الاستيراد لا يستبدل بروفايلًا موجودًا بالفعل في PostgreSQL.
 
-## مسؤوليات الجداول
+قاعدة البيانات متاحة على `127.0.0.1:55432`. كلمة المرور وبيانات الاتصال في `.env`
+و`data/database.json` المستبعدين من Git. التشغيل اللاحق `docker compose up -d --wait`،
+والإيقاف دون حذف البيانات `docker compose stop`. لا تستخدم حذف الـvolume كحل لخطأ اتصال.
 
-- profiles وprofile_versions: البروفايل الحالي وتاريخ نسخه. التحديث يرفض الكتابة اعتمادًا على نسخة قديمة.
-- projects: المشاريع المعتمدة أو غير المراجعة مرتبطة بمساحة البروفايل.
-- documents: مخطط حفظ الملف الأصلي والنص المعتمد وhash. ربط الرفع بهذا الجدول ما زال مطلوبًا.
-- document_chunks: المقاطع، المراجع، vector، واسم الموديل وأبعاده. لم يبدأ توليد embeddings أو تنفيذ retrieval بعد.
-- jobs: الفرص ومنع تكرار وصفها في نفس المساحة.
-- workflow_runs: نسخة الإعلان ونسخة البروفايل وحالة المعالجة ومرجع checkpoint.
-- stage_results: نتائج analysis وretrieval وmatching وestimation وproposal وreview، مع input_refs وإصداراتها.
-- proposals: العرض الفني والمالي وإصداراتهما وحالة الاعتماد.
-- application_events: تاريخ حالات التقديم.
+## الجداول المستخدمة
 
-تحديث البروفايل يعلّم التشغيلات والعروض القديمة بأنها stale. علاقات مركبة بمساحة البيانات تمنع ربط سجل demo بسجل personal بالخطأ.
-ده فصل لمساحتين داخل تطبيق مستخدم واحد، وليس نظام حسابات متعددة أو حماية multi-tenant كاملة.
+| المجموعة | الوظيفة |
+| --- | --- |
+| accounts, account_sessions, login_attempts | الحسابات والتوكنات وحد محاولات الدخول |
+| workspaces | حدود ملكية بيانات كل حساب |
+| profiles, profile_versions, projects | البيانات المعتمدة وإصداراتها والمشاريع المراجعة |
+| documents, document_chunks, rag_indexes | نصوص الأدلة، المقاطع، المتجهات وإصدار الفهرس |
+| jobs, workflow_runs | الوظيفة وسياق التحليل المرتبط بإصدار الوظيفة والبروفايل |
+| stage_results | نسخ analysis/retrieval/matching/estimation/proposal/review |
+| proposals | النص الفني والشروط المالية وإصدارات المسودة والموافقة |
 
-الـembedding غير محدد الأبعاد في المخطط كي نختار موديله بعد التقييم. يجب استخدام نفس الموديل والأبعاد للفهرسة والاستعلام.
-فهرس تقريبي HNSW لم يُضف؛ يبدأ التنفيذ ببحث دقيق ثم يُضاف فهرس مناسب بعد تثبيت الموديل وقياس الحاجة.
+`application_events` جدول محجوز في المخطط؛ لا يعني وجود واجهة تتبع طلبات تقديم شغالة.
+عمود `file_bytes` موجود بالمخطط، لكن مسار رفع CV الحالي لا يحتفظ بالملف الأصلي؛ يحفظ
+النص المعتمد والحقول فقط. تم تنفيذ embeddings والاسترجاع فعلًا، وليسا مجرد تجهيز مخطط.
 
-## حالة التنفيذ
+## الملكية والإصدارات
 
-تم تشغيل PostgreSQL وpgvector محليًا ونقل بروفايلين، مع مطابقة البيانات بالنسخة الأصلية في SQLite.
-نجح اختبار التكامل: مسافة vector وحفظ البروفايل واسترجاعه وسجلات المشاريع والإصدارات ورفض الكتابة من نسخة قديمة. بيانات الاختبار تم التراجع عنها.
-الحفظ في التطبيق يستخدم PostgreSQL بعد نجاح الإعداد. لا يوجد fallback صامت بعد تفعيله؛ خطأ الاتصال يظهر بدل فقد البيانات.
-الجداول الخاصة بالوظائف والـAgents والملفات والـvectors تجهيز معماري؛ الخدمات التي تقرأ وتكتب فيها ستُنفذ في المراحل التالية.
+كل حساب له workspace فريد، مع فحوص ملكية واستعلامات مقيدة بـworkspace_id. هذا ليس
+ادعاءً باستخدام PostgreSQL RLS أو تدقيق أمني مستقل. تغير البروفايل يجعل فهرسه القديم
+غير صالح ويجعل النتائج التابعة قديمة. تغير التقدير يبطل المقترح المرتبط بنسخة سابقة.
+الحفظ يرفض الكتابة بإصدار قديم والتعديلات المتزامنة غير المتوافقة.
 
-المراجع: https://github.com/pgvector/pgvector و https://www.psycopg.org/psycopg3/docs/basic/install.html
+استعادة الصفحة والمرحلة بعد Reload مبنية على جلسة موثقة ونتائج محفوظة في التطبيق،
+وليست تشغيل LangGraph durable checkpointer. لا تُحفظ تعديلات النماذج غير المحفوظة تلقائيًا.
+
+## التحقق
+
+```powershell
+.\.venv\Scripts\python.exe check_database.py
+.\.venv\Scripts\python.exe check_accounts.py
+.\.venv\Scripts\python.exe check_estimation.py
+.\.venv\Scripts\python.exe check_reviewer.py
+.\.venv\Scripts\python.exe check_rag.py
+```
+
+الاختبارات تستخدم معاملات تتراجع عن بياناتها الاصطناعية؛ فحص RAG يستخدم موديل embeddings
+الحقيقي. النتائج والتاريخ في [EVALUATION.md](EVALUATION.md)، وحدود الحسابات في
+[AUTH_AR.md](AUTH_AR.md). النسخة السابقة من هذا الدليل محفوظة كتاريخ تطوير في
+[الأرشيف](docs/archive/README.md)، وليست وصفًا للتنفيذ الحالي.

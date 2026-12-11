@@ -1,5 +1,9 @@
 # Architecture and agent contracts
 
+Current implementation reference. Start with the [documentation index](docs/README.md)
+for the review order, [agent reference](docs/AGENTS.md) for exact responsibilities
+and [plan versus delivery](docs/PLAN_VS_DELIVERY.md) for changes from the concept.
+
 ## Connected workflow
 
 ```mermaid
@@ -77,6 +81,36 @@ invalidate older proposals. Concurrent proposal writes use expected revisions.
 Refresh recovery uses an allowlisted account-session checkpoint and reloads saved
 stage versions. It is application persistence, not LangGraph durable execution
 checkpointing. Unsaved forms are not restored. Raw uploaded CV files are not stored.
+
+## Data relationships
+
+The diagram groups the active relational entities. Identifiers involving a
+workspace use composite keys/foreign keys where defined in the
+[numbered migrations](migrations/). Legacy workspaces may exist without an account;
+an authenticated account has one unique workspace.
+
+```mermaid
+erDiagram
+    WORKSPACES ||--o| ACCOUNTS : has_owner
+    ACCOUNTS ||--o{ ACCOUNT_SESSIONS : authenticates
+    WORKSPACES ||--o| PROFILES : contains
+    PROFILES ||--o{ PROFILE_VERSIONS : versions
+    PROFILES ||--o{ PROJECTS : documents
+    WORKSPACES ||--o{ DOCUMENTS : owns
+    DOCUMENTS ||--o{ DOCUMENT_CHUNKS : divides_into
+    WORKSPACES ||--o| RAG_INDEXES : tracks
+    WORKSPACES ||--o{ JOBS : owns
+    JOBS ||--o{ WORKFLOW_RUNS : evaluates
+    PROFILE_VERSIONS ||--o{ WORKFLOW_RUNS : pins
+    WORKFLOW_RUNS ||--o{ STAGE_RESULTS : versions
+    WORKFLOW_RUNS ||--o{ PROPOSALS : produces
+```
+
+`application_events` is reserved in the schema and is not an active application
+tracking workflow. `documents.file_bytes` is not populated by current CV upload;
+approved source text and reviewed fields, rather than original CV files, are the
+retained evidence. The [database guide](DATABASE_AR.md) distinguishes schema
+capacity from currently connected product behavior.
 
 ## Models and failure paths
 

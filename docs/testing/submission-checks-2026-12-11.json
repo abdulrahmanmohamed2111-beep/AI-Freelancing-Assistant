@@ -1,0 +1,453 @@
+{
+  "date": "2026-12-11",
+  "base_code_revision": "60b5258966aba9dc9399ec3ddca3477ef336afaf",
+  "python": "3.14.6",
+  "unit_ui": {
+    "passed": 231,
+    "failures": 0,
+    "errors": 0,
+    "modules": 26,
+    "seconds": 19.974,
+    "raw_log_sha256": "d31c9de78658705f4337f8a21e832a4c500f4e5767368beb65e65c9488d6a2ed"
+  },
+  "integration": {
+    "database": "passed",
+    "accounts": {
+      "passed": true,
+      "checks": 29
+    },
+    "estimation": "passed",
+    "reviewer": "passed",
+    "rag_actual_embeddings": "passed",
+    "writes": "rolled_back"
+  },
+  "live_local": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "synthetic": true,
+    "api_requests": 0,
+    "completed_saved_edited_reviewed_approved_restored_exported": true,
+    "export_files": 4,
+    "writes": "rolled_back"
+  },
+  "limits": [
+    "Not an accuracy benchmark",
+    "No fresh primary API quality comparison",
+    "No independent security audit",
+    "Fresh install and external user study not performed"
+  ],
+  "test_inventory": [
+    {
+      "module": "test_analysis_deliverables",
+      "file": "tests/test_analysis_deliverables.py",
+      "count": 4,
+      "cases": [
+        "DeliverableTests.test_verified_deliverable_and_source_recovery_do_not_duplicate_scope",
+        "DeliverableTests.test_old_analysis_remains_readable_without_new_fields",
+        "DeliverableTests.test_analysis_ui_labels_file_structure_as_a_suggestion",
+        "DeliverableTests.test_file_tree_groups_paths_escapes_names_and_does_not_invent_files"
+      ]
+    },
+    {
+      "module": "test_analysis_scope",
+      "file": "tests/test_analysis_scope.py",
+      "count": 5,
+      "cases": [
+        "ScopeTests.test_known_opening_requirement_is_recovered_when_model_omits_it",
+        "ScopeTests.test_audit_does_not_promote_negations_alternatives_or_prefixed_optional_scope",
+        "ScopeTests.test_observed_scope_misclassification_is_normalized_from_original_quote",
+        "ScopeTests.test_other_clear_scope_exclusions_do_not_become_required_skills",
+        "ScopeTests.test_positive_or_mixed_instructions_are_not_silently_dropped"
+      ]
+    },
+    {
+      "module": "test_app",
+      "file": "tests/test_app.py",
+      "count": 5,
+      "cases": [
+        "AppTests.test_real_analysis_is_default_and_model_controls_are_absent",
+        "AppTests.test_analysis_and_matching_share_the_automatic_service_configuration",
+        "AppTests.test_api_failure_falls_back_without_showing_provider_details",
+        "AppTests.test_both_services_failing_shows_only_a_generic_message",
+        "AppTests.test_profile_editor_uses_personal_data_and_does_not_expose_demo_choices"
+      ]
+    },
+    {
+      "module": "test_auth",
+      "file": "tests/test_auth.py",
+      "count": 11,
+      "cases": [
+        "PasswordTests.test_salted_password_hash_verification_and_limits",
+        "PasswordTests.test_username_normalization_and_invalid_names",
+        "OwnershipTests.test_cross_account_operations_are_blocked_before_db_or_embeddings",
+        "OwnershipTests.test_scope_is_reset_after_exception_and_unauthenticated_user_id_is_denied",
+        "AuthUITests.test_no_job_or_profile_is_shown_before_sign_in",
+        "AuthUITests.test_history_uses_signed_in_workspace_and_reopens_without_model_calls",
+        "AuthUITests.test_login_clears_password_widgets_and_logout_revokes_the_session",
+        "AuthUITests.test_identity_switch_and_tampered_saved_workspace_never_show_other_results",
+        "AuthUITests.test_expired_session_clears_private_state_and_requires_sign_in",
+        "AuthUITests.test_logout_clears_private_state_even_when_revocation_service_is_down",
+        "AuthUITests.test_registration_requires_confirmation_and_does_not_claim_legacy_data"
+      ]
+    },
+    {
+      "module": "test_cross_domain_contracts",
+      "file": "tests/test_cross_domain_contracts.py",
+      "count": 12,
+      "cases": [
+        "ScopeContractTests.test_invalid_generated_source_reference_has_one_bounded_repair",
+        "ScopeContractTests.test_job_references_resolve_original_mixed_clauses_and_reject_unknown_indices",
+        "ScopeContractTests.test_new_analysis_cannot_default_an_omitted_category_but_legacy_can_be_read",
+        "ScopeContractTests.test_exclusion_lists_are_not_experience_requirements",
+        "ScopeContractTests.test_omitted_negative_clause_is_preserved_without_swallowing_positive_clause",
+        "ScopeContractTests.test_conditional_negative_is_not_silently_removed",
+        "ScopeContractTests.test_negative_acceptance_criteria_remain_capabilities",
+        "SelectedCitationTests.test_selection_returns_exact_original_text_including_negation",
+        "SelectedCitationTests.test_transfer_catalog_is_shared_without_dropping_requirement_allow_lists",
+        "SelectedCitationTests.test_positive_claims_require_citations_in_generation_schema",
+        "SelectedCitationTests.test_unknown_and_cross_requirement_excerpts_are_rejected",
+        "SelectedCitationTests.test_both_assessment_stages_select_excerpts_and_store_canonical_evidence"
+      ]
+    },
+    {
+      "module": "test_cv",
+      "file": "tests/test_cv.py",
+      "count": 10,
+      "cases": [
+        "CVTests.test_provider_json_failure_is_repaired",
+        "CVTests.test_whitespace_quote_restores_original_span",
+        "CVTests.test_invalid_schema_repaired_once",
+        "CVTests.test_unsupported_quote_is_retried_and_never_accepted",
+        "CVTests.test_txt_and_invalid_inputs",
+        "CVTests.test_pdf_text_and_scanned_page",
+        "CVTests.test_contacts_and_quote_validation",
+        "CVTests.test_reimport_is_idempotent_and_preserves_availability",
+        "CVTests.test_legacy_rate_is_removed_and_save_still_works",
+        "CVUITests.test_upload_review_requires_approval_before_save"
+      ]
+    },
+    {
+      "module": "test_estimate_ui",
+      "file": "tests/test_estimate_ui.py",
+      "count": 3,
+      "cases": [
+        "EstimateUITests.test_fractional_effort_and_bound_explanations_are_visible_without_generation",
+        "EstimateUITests.test_old_saved_estimate_gets_task_prices_without_writing_or_using_cached_totals",
+        "EstimateUITests.test_generate_then_edit_keeps_run_and_avoids_second_model_call"
+      ]
+    },
+    {
+      "module": "test_estimation",
+      "file": "tests/test_estimation.py",
+      "count": 25,
+      "cases": [
+        "EstimateTests.test_revision_allowance_is_project_scope_not_a_default_for_every_plan",
+        "EstimateTests.test_short_tasks_are_not_forced_to_quarter_hour_or_multi_hour_blocks",
+        "EstimateTests.test_new_generation_requires_both_bound_explanations_but_legacy_is_readable",
+        "EstimateTests.test_new_persisted_estimate_cannot_drop_range_rationale",
+        "EstimateTests.test_complexity_is_context_and_never_a_forced_hours_multiplier",
+        "EstimateTests.test_fresh_output_schema_requires_range_reasons_without_breaking_legacy_schema",
+        "EstimateTests.test_fresh_plan_cannot_count_the_same_deliverable_twice",
+        "EstimateTests.test_named_dependencies_are_resolved_without_off_by_one_or_self_edges",
+        "EstimateTests.test_task_time_and_cost_include_only_selected_project_contingency",
+        "EstimateTests.test_invalid_project_inputs_are_rejected_before_a_model_call",
+        "EstimateTests.test_plan_rejects_coerced_boolean_indices_and_duplicate_refs",
+        "EstimateTests.test_blank_assumptions_and_deliverables_are_not_valid_content",
+        "EstimateTests.test_calculation_revalidates_mutated_model_instances",
+        "EstimateTests.test_persistence_contract_rejects_tampered_calculation_and_scope",
+        "EstimateTests.test_groq_estimate_requests_strict_structured_output",
+        "EstimateTests.test_correction_receives_specific_field_errors_without_raw_values",
+        "EstimateTests.test_invalid_dependencies_are_explained_to_correction",
+        "EstimateTests.test_estimate_receives_scope_exclusions_without_private_matching_gaps",
+        "EstimateTests.test_deterministic_totals_duration_and_project_price",
+        "EstimateTests.test_unset_availability_and_price_remain_unknown",
+        "EstimateTests.test_invalid_ranges_and_nonfinite_inputs_rejected",
+        "EstimateTests.test_missing_requirement_coverage_rejected",
+        "EstimateTests.test_graph_keeps_matching_gaps_private_and_calculates_in_code",
+        "EstimateTests.test_cyclic_or_out_of_range_dependencies_are_rejected",
+        "EstimateTests.test_legacy_tasks_are_readable_but_fresh_generation_needs_deliverables"
+      ]
+    },
+    {
+      "module": "test_evidence",
+      "file": "tests/test_evidence.py",
+      "count": 4,
+      "cases": [
+        "EvidenceTests.test_formatting_resolves_to_exact_original_span",
+        "EvidenceTests.test_word_number_negation_and_code_punctuation_changes_rejected",
+        "EvidenceTests.test_analysis_stores_original_quote_not_model_typography",
+        "EvidenceTests.test_no_fuzzy_words_or_omissions"
+      ]
+    },
+    {
+      "module": "test_matching_grounding",
+      "file": "tests/test_matching_grounding.py",
+      "count": 11,
+      "cases": [
+        "GroundingTests.test_review_corrects_real_quote_with_false_claim_before_scoring",
+        "GroundingTests.test_review_cannot_introduce_untraceable_quotes",
+        "GroundingTests.test_incomplete_review_never_returns_a_score",
+        "GroundingTests.test_missing_is_reviewed_with_all_allowed_source_context",
+        "GroundingTests.test_partial_without_demonstrated_parts_is_rejected",
+        "GroundingTests.test_supported_with_gaps_and_missing_with_coverage_rejected",
+        "GroundingTests.test_review_can_confirm_a_specific_partial_component",
+        "GroundingTests.test_review_sees_negation_in_full_source",
+        "GroundingTests.test_review_recovers_overlooked_direct_evidence_with_valid_citation",
+        "GroundingTests.test_original_job_quote_reaches_both_matching_passes_without_constraints",
+        "GroundingTests.test_job_quote_cannot_be_used_as_freelancer_experience"
+      ]
+    },
+    {
+      "module": "test_matching_policy",
+      "file": "tests/test_matching_policy.py",
+      "count": 11,
+      "cases": [
+        "AtomicUnitTests.test_grouped_split_and_duplicate_wordings_have_the_same_seven_capabilities",
+        "AtomicUnitTests.test_qualified_alternative_and_non_english_requirements_are_preserved",
+        "WeightedEvidenceTests.test_transferable_evidence_is_not_direct_proof",
+        "WeightedEvidenceTests.test_transfer_requires_traceable_quotes_specific_parts_and_gaps",
+        "WeightedEvidenceTests.test_priorities_affect_only_explicit_weights_and_essential_gaps_are_visible",
+        "WeightedEvidenceTests.test_invalid_priorities_are_rejected_before_any_model_call",
+        "WeightedEvidenceTests.test_model_review_receives_no_scoring_weights_and_transfer_survives_validation",
+        "WeightedEvidenceTests.test_focused_transfer_review_rescues_related_evidence_without_changing_direct_score",
+        "WeightedEvidenceTests.test_focused_review_cannot_introduce_fabricated_quotes",
+        "WeightedEvidenceTests.test_transfer_correction_receives_failed_output_and_scoped_sources_without_restarting",
+        "WeightedEvidenceTests.test_repeated_foreign_citations_still_reject_the_score"
+      ]
+    },
+    {
+      "module": "test_matching_ui",
+      "file": "tests/test_matching_ui.py",
+      "count": 6,
+      "cases": [
+        "MatchingUITests.test_delivery_conditions_are_separate_and_stable_work_indices_show_correct_labels",
+        "MatchingUITests.test_weighted_view_separates_transfer_from_direct_evidence",
+        "MatchingUITests.test_reviewed_assessment_displays_supported_parts_gaps_and_quotes",
+        "MatchingUITests.test_legacy_result_without_covered_parts_remains_reviewable_with_notice",
+        "MatchingUITests.test_saved_result_using_old_rules_gets_refresh_notice",
+        "MatchingUITests.test_client_gate_warning_is_independent_of_selected_weight"
+      ]
+    },
+    {
+      "module": "test_opportunity_navigation",
+      "file": "tests/test_opportunity_navigation.py",
+      "count": 9,
+      "cases": [
+        "OpportunityNavigationTests.test_each_stage_is_isolated_and_navigation_reuses_results",
+        "OpportunityNavigationTests.test_analysis_weights_are_applied_automatically_without_user_controls",
+        "OpportunityNavigationTests.test_unavailable_assessment_preserves_analysis_without_manual_weight_controls",
+        "OpportunityNavigationTests.test_complexity_is_visible_and_independent_of_matching",
+        "OpportunityNavigationTests.test_retry_scope_preserves_analysis_and_does_not_repeat_job_analysis",
+        "OpportunityNavigationTests.test_failed_matching_or_save_preserves_analysis_and_can_retry",
+        "OpportunityNavigationTests.test_edit_cancel_failure_and_new_analysis_handle_old_results_safely",
+        "OpportunityNavigationTests.test_estimate_survives_navigation_without_new_model_or_save_calls",
+        "OpportunityNavigationTests.test_profile_round_trip_keeps_the_current_stage"
+      ]
+    },
+    {
+      "module": "test_priorities",
+      "file": "tests/test_priorities.py",
+      "count": 12,
+      "cases": [
+        "PriorityTests.test_source_indices_attach_original_text_and_do_not_reject_inferred_importance",
+        "PriorityTests.test_invalid_reference_or_invented_quotation_is_never_accepted",
+        "PriorityTests.test_unrelated_client_priority_does_not_become_priority_for_another_requirement",
+        "PriorityTests.test_scope_assessment_uses_supported_strict_api_schema",
+        "PriorityTests.test_quote_decoration_is_removed_only_when_unchanged_interior_is_traceable",
+        "PriorityTests.test_quotes_indices_and_gate_scope_are_checked",
+        "PriorityTests.test_negative_or_alternative_gate_is_never_accepted",
+        "PriorityTests.test_invalid_suggestion_is_corrected_once",
+        "PriorityTests.test_failure_is_explicit_without_fabricated_suggestions",
+        "PriorityTests.test_changed_weights_do_not_rewrite_evidence_and_gate_survives_lower_weight",
+        "PriorityTests.test_legacy_analysis_does_not_acquire_invented_suggestions_or_gates",
+        "PriorityTests.test_complexity_needs_traceable_factors_and_has_no_profile_inputs"
+      ]
+    },
+    {
+      "module": "test_profile",
+      "file": "tests/test_profile.py",
+      "count": 4,
+      "cases": [
+        "ProfileTests.test_demo_never_populates_personal_profile",
+        "ProfileTests.test_persistence_and_project_ids",
+        "ProfileTests.test_stale_writer_cannot_overwrite",
+        "ProfileTests.test_invalid_edit_keeps_previous_data"
+      ]
+    },
+    {
+      "module": "test_proposal_agent",
+      "file": "tests/test_proposal_agent.py",
+      "count": 16,
+      "cases": [
+        "ProposalAgentTests.test_output_requirements_and_revision_terms_are_separate_in_both_offers",
+        "ProposalAgentTests.test_explicit_revision_terms_are_preserved_and_mixed_work_is_not_dropped",
+        "ProposalAgentTests.test_pdf_hyphen_glyphs_are_readable_while_word_preserves_the_original",
+        "ProposalAgentTests.test_timeline_stays_together_and_financial_breakdown_is_a_word_table",
+        "ProposalAgentTests.test_method_only_payment_terms_are_explicitly_pending_without_an_invented_schedule",
+        "ProposalAgentTests.test_short_schedule_avoids_fractional_weeks_and_accepts_an_explicit_schedule",
+        "ProposalAgentTests.test_specifications_come_from_approved_requirements_not_model_extras",
+        "ProposalAgentTests.test_private_matching_and_plan_notes_do_not_reach_generator",
+        "ProposalAgentTests.test_invalid_model_output_has_bounded_repair_and_never_becomes_saved_work",
+        "ProposalAgentTests.test_financial_amounts_and_terms_are_inserted_without_model_pricing",
+        "ProposalAgentTests.test_no_background_claims_without_selected_facts_and_drafts_cannot_export",
+        "ProposalAgentTests.test_unpriced_technical_can_export_but_financial_cannot",
+        "ProposalAgentTests.test_both_formats_contain_the_approved_copy_without_private_fields",
+        "ProposalAgentTests.test_mutated_prices_and_private_edited_text_are_rejected",
+        "ProposalAgentTests.test_another_account_cannot_save_or_export_this_workflow",
+        "ProposalAgentTests.test_estimate_change_blocks_saving_before_any_proposal_insert"
+      ]
+    },
+    {
+      "module": "test_proposal_contracts",
+      "file": "tests/test_proposal_contracts.py",
+      "count": 9,
+      "cases": [
+        "ProposalContractTests.test_private_plan_prose_and_matching_notes_never_enter_client_context",
+        "ProposalContractTests.test_unpriced_is_allowed_and_no_hourly_rate_is_required",
+        "ProposalContractTests.test_exact_payment_totals_and_task_links",
+        "ProposalContractTests.test_client_copy_must_explicitly_cover_every_task",
+        "ProposalContractTests.test_internal_fields_cannot_be_smuggled_into_nested_client_selection",
+        "ProposalContractTests.test_old_estimate_requires_delivery_review",
+        "ProposalContractTests.test_source_facts_require_traceable_quotes_and_current_profile_scope",
+        "ProposalContractTests.test_generator_cannot_change_price_references_or_auto_approve",
+        "ProposalContractTests.test_claim_cannot_reference_a_fact_that_was_not_selected"
+      ]
+    },
+    {
+      "module": "test_proposal_pricing",
+      "file": "tests/test_proposal_pricing.py",
+      "count": 5,
+      "cases": [
+        "ProposalPricingTests.test_quote_uses_recomputed_estimate_range_not_stale_cached_price",
+        "ProposalPricingTests.test_no_rate_means_no_invented_quote_or_stage_prices",
+        "ProposalPricingTests.test_custom_quote_is_split_by_effort_and_keeps_exact_total",
+        "ProposalPricingTests.test_rounding_and_small_quotes_remain_positive_and_sum_exactly",
+        "ProposalPricingTests.test_invalid_or_insufficient_prices_are_rejected"
+      ]
+    },
+    {
+      "module": "test_proposal_ui",
+      "file": "tests/test_proposal_ui.py",
+      "count": 9,
+      "cases": [
+        "ProposalUITests.test_priced_estimate_suggests_milestones_and_rebalances_after_quote_change",
+        "ProposalUITests.test_unpriced_project_shows_stage_names_without_a_pricing_mode_selector",
+        "ProposalUITests.test_reviewer_feedback_is_saved_and_does_not_leak_into_client_copy",
+        "ProposalUITests.test_saved_payment_schedule_is_not_replaced_by_a_new_suggestion",
+        "ProposalUITests.test_profile_name_is_suggested_and_saved_draft_name_takes_precedence",
+        "ProposalUITests.test_blank_or_whitespace_name_shows_clear_message_without_generation_or_save",
+        "ProposalUITests.test_price_and_payment_edits_save_without_another_model_call",
+        "ProposalUITests.test_low_match_can_generate_and_export_after_explicit_review",
+        "ProposalUITests.test_new_estimate_blocks_old_draft_before_export"
+      ]
+    },
+    {
+      "module": "test_rag",
+      "file": "tests/test_rag.py",
+      "count": 6,
+      "cases": [
+        "RAGTests.test_constraints_excluded_from_experience_score",
+        "RAGTests.test_chunk_spans_preserve_source_and_cover_end",
+        "RAGTests.test_unreviewed_project_excluded",
+        "RAGTests.test_fabricated_citation_and_missing_coverage_rejected",
+        "RAGTests.test_graph_passes_validated_analysis_to_retrieval_and_match",
+        "RAGTests.test_invalid_analysis_never_retrieves"
+      ]
+    },
+    {
+      "module": "test_related_knowledge",
+      "file": "tests/test_related_knowledge.py",
+      "count": 4,
+      "cases": [
+        "RelatedKnowledgeTests.test_only_explicit_skill_items_qualify",
+        "RelatedKnowledgeTests.test_relationships_are_narrow_and_never_direct",
+        "RelatedKnowledgeTests.test_model_overlook_is_resolved_with_traceable_scoped_evidence",
+        "RelatedKnowledgeTests.test_no_borrowing_sources_or_overriding_direct_status"
+      ]
+    },
+    {
+      "module": "test_reviewer",
+      "file": "tests/test_reviewer.py",
+      "count": 8,
+      "cases": [
+        "ReviewerTests.test_exact_quotes_and_complete_nonduplicate_requirement_coverage",
+        "ReviewerTests.test_missing_is_valid_without_quote_but_issue_quotes_must_exist",
+        "ReviewerTests.test_content_changes_invalidate_review_but_approval_only_does_not",
+        "ReviewerTests.test_bounded_retry_allowlisted_input_and_server_owned_provenance",
+        "ReviewerTests.test_rejects_untraceable_reviews_after_one_correction",
+        "PipelineTests.test_stage_boundaries_reuse_previous_outputs_and_auto_review_new_proposal",
+        "PipelineTests.test_reviewer_failure_preserves_proposal_and_user_can_review_manually",
+        "PipelineTests.test_prerequisites_and_explicit_boolean_approval_are_required"
+      ]
+    },
+    {
+      "module": "test_scope_roles",
+      "file": "tests/test_scope_roles.py",
+      "count": 11,
+      "cases": [
+        "RoleTests.test_missing_positive_clauses_and_each_missing_output_are_recovered",
+        "RoleTests.test_revision_is_separate_from_verification_and_formats_are_terms",
+        "RoleTests.test_exported_workflow_is_handover_but_cleaned_data_is_work",
+        "RoleTests.test_recovery_does_not_promote_optional_example_or_code_sections",
+        "RoleTests.test_terms_are_not_experience_but_remain_in_estimation_scope_with_stable_indices",
+        "RoleTests.test_delivered_substantive_outputs_are_work_not_automatically_handover",
+        "RoleTests.test_matching_grammar_preserves_noncontiguous_canonical_indices",
+        "RoleTests.test_not_required_list_is_not_strengthened_into_prohibitions",
+        "RoleTests.test_generated_output_cannot_omit_role",
+        "RoleTests.test_delivery_only_job_is_not_given_a_zero_skill_score",
+        "FactorBindingTests.test_factor_description_and_quote_come_from_same_requirement"
+      ]
+    },
+    {
+      "module": "test_service_routing",
+      "file": "tests/test_service_routing.py",
+      "count": 8,
+      "cases": [
+        "ServiceRoutingTests.test_primary_success_never_calls_local",
+        "ServiceRoutingTests.test_quota_fallback_cooldown_and_primary_recovery",
+        "ServiceRoutingTests.test_timeout_or_generation_failure_has_one_local_fallback",
+        "ServiceRoutingTests.test_both_failures_are_redacted_and_never_trigger_a_third_route",
+        "ServiceRoutingTests.test_remote_key_is_not_sent_to_local_fallback",
+        "ServiceRoutingTests.test_legacy_local_shell_does_not_replace_primary_api_configuration",
+        "ServiceRoutingTests.test_owner_overrides_are_supported_without_ui_state",
+        "ServiceRoutingTests.test_missing_primary_credentials_can_still_use_local"
+      ]
+    },
+    {
+      "module": "test_session_resume",
+      "file": "tests/test_session_resume.py",
+      "count": 7,
+      "cases": [
+        "CheckpointTests.test_run_checkpoint_contains_only_location_not_private_forms_or_results",
+        "CheckpointTests.test_pre_matching_analysis_and_job_draft_can_resume_without_model_calls",
+        "CheckpointTests.test_browser_cookie_is_opaque_and_rejects_invalid_values",
+        "RefreshUITests.test_fresh_websocket_restores_cookie_login_and_saved_proposal_page",
+        "RefreshUITests.test_expired_cookie_never_restores_private_results_and_is_cleared",
+        "RefreshUITests.test_profile_page_and_completed_analysis_resume_before_rendering",
+        "RefreshUITests.test_profile_selection_is_checkpointed_before_page_stop"
+      ]
+    },
+    {
+      "module": "test_workflow",
+      "file": "tests/test_workflow.py",
+      "count": 16,
+      "cases": [
+        "WorkflowTests.test_explicit_scope_exclusion_is_preserved_and_excluded_from_matching_capabilities",
+        "WorkflowTests.test_groq_analysis_uses_strict_schema_without_mutating_original",
+        "WorkflowTests.test_other_compatible_provider_keeps_json_object_mode",
+        "WorkflowTests.test_400_json_failure_classified_without_leaking_response",
+        "WorkflowTests.test_sample_succeeds",
+        "WorkflowTests.test_retries_invalid_json_once",
+        "WorkflowTests.test_fabricated_quote_is_rejected_and_retry_is_bounded",
+        "WorkflowTests.test_invalid_input_never_calls_model",
+        "WorkflowTests.test_ollama_schema_and_response",
+        "WorkflowTests.test_api_response",
+        "WorkflowTests.test_local_review_and_estimate_have_bounded_context_headroom",
+        "WorkflowTests.test_native_api_matching_keeps_schema_without_duplicating_it_in_prompt",
+        "WorkflowTests.test_groq_matching_union_has_one_discriminator_and_keeps_evidence_constraints",
+        "WorkflowTests.test_missing_key_never_sends_request",
+        "WorkflowTests.test_quota_error_is_actionable_and_redacted",
+        "WorkflowTests.test_timeout_is_safe"
+      ]
+    }
+  ]
+}
